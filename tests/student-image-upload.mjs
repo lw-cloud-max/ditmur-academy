@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import ts from 'typescript';
 import fs from 'node:fs';
+import { requestOrigin } from './support/load-request-origin.mjs';
 
 const source = fs.readFileSync(new URL('../src/app/api/students/upload/route.ts', import.meta.url), 'utf8');
 const javascript = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
@@ -10,10 +11,12 @@ function loadRoute(session, prisma, blob = { put: async () => ({ url: 'https://s
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', javascript)(key => {
     if (key === 'next/server') return next;
+    if (key === '@/lib/request-origin') return requestOrigin;
     if (key === '@vercel/blob') return blob;
     if (key === '@/auth') return { auth: async () => session };
     if (key === '@/lib/prisma') return { prisma };
     if (key === '@/lib/permissions') return { isSuperAdmin: value => value?.user?.id === 'admin-1' && value?.user?.role === 'ADMIN' };
+    if (key === '@/lib/class-teacher-access') return { hasClassTeacherAssignment: async (classId, staffId) => !!(await prisma.classTeacher?.findUnique({ where: { classId_staffId: { classId, staffId } } })) };
     throw new Error(`Unexpected import: ${key}`);
   }, mod, mod.exports);
   return mod.exports;
@@ -43,7 +46,7 @@ test('student image upload refuses a class teacher outside the assigned class', 
   let blobCalls = 0;
   const route = loadRoute({ user: { id: 'teacher-1', role: 'STAFF', staffRole: 'TEACHER' } }, {
     student: { findUnique: async () => ({ id: 'DIT/STU/001', status: 'ACTIVE', classId: 'C1' }) },
-    class: { findUnique: async () => ({ teacherId: 'teacher-2' }) }
+    classTeacher: { findUnique: async ({ where }) => where.classId_staffId.staffId === 'teacher-2' ? { classId: 'C1' } : null }
   }, { put: async () => { blobCalls++; return { url: 'https://store.blob.vercel-storage.com/x' }; } });
   const response = await route.POST(uploadRequest());
   assert.equal(response.status, 403);
@@ -70,7 +73,7 @@ test('assigned class teacher upload works with Vercel OIDC store connection and 
       findUnique: async () => ({ id: 'DIT/STU/001', status: 'ACTIVE', classId: 'C1' }),
       update: async args => { updateArgs = args; return {}; }
     },
-    class: { findUnique: async () => ({ teacherId: 'teacher-1' }) }
+    classTeacher: { findUnique: async ({ where }) => where.classId_staffId.staffId === 'teacher-1' ? { classId: 'C1' } : null }
   }, { put: async (path, file, options) => {
     putArgs = { path, type: file.type, options };
     return { url: 'https://store.blob.vercel-storage.com/student-profile.png' };

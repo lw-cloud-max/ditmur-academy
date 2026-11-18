@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
+import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
 import { auth } from "@/auth";
 import { SessionProvider } from "next-auth/react";
 
@@ -56,24 +57,7 @@ export default async function RootLayout({
         </head>
         <body className={inter.className}>
           {children}
-          <script
-            dangerouslySetInnerHTML={{
-              __html: `
-                if ('serviceWorker' in navigator) {
-                  window.addEventListener('load', function() {
-                    navigator.serviceWorker.register('/sw.js').then(
-                      function(registration) {
-                        console.log('ServiceWorker registration successful');
-                      },
-                      function(err) {
-                        console.log('ServiceWorker registration failed: ', err);
-                      }
-                    );
-                  });
-                }
-              `,
-            }}
-          />
+          <ServiceWorkerRegistration />
         </body>
       </html>
     );
@@ -102,24 +86,7 @@ export default async function RootLayout({
         {/* Mobile Menu Portal Target - Must be outside SessionProvider */}
         <div id="mobile-menu-portal"></div>
         
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              if ('serviceWorker' in navigator) {
-                window.addEventListener('load', function() {
-                  navigator.serviceWorker.register('/sw.js').then(
-                    function(registration) {
-                      console.log('ServiceWorker registration successful');
-                    },
-                    function(err) {
-                      console.log('ServiceWorker registration failed: ', err);
-                    }
-                  );
-                });
-              }
-            `,
-          }}
-        />
+        <ServiceWorkerRegistration />
       </body>
     </html>
   );

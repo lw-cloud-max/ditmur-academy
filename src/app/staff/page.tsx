@@ -5,10 +5,22 @@ import { useSession } from 'next-auth/react';
 import TemporaryPasswordNotice, { type IssuedCredential } from '@/components/TemporaryPasswordNotice';
 import { Search, Plus, MoreVertical, GraduationCap, Loader2, Mail, Trash2 } from 'lucide-react';
 
+type StaffClassSummary = { id: string; name: string };
+type StaffMember = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  email?: string | null;
+  phone?: string | null;
+  classes?: StaffClassSummary[];
+  classAssignments?: { class: StaffClassSummary }[];
+};
+
 export default function StaffPage() {
   const { data: session } = useSession();
   const isSuperAdmin = session?.user?.role === 'ADMIN' && session?.user?.id === 'admin-1';
-  const [staff, setStaff] = useState<any[]>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -34,7 +46,7 @@ export default function StaffPage() {
       const data = await res.json();
       if (res.ok && data.success) setStaff(data.data);
       else setError(data.error || 'Could not load staff');
-    } catch (err) {
+    } catch {
       console.error("Failed to fetch staff");
     } finally {
       setLoading(false);
@@ -42,7 +54,21 @@ export default function StaffPage() {
   };
 
   useEffect(() => {
-    fetchStaff();
+    let cancelled = false;
+    fetch('/api/staff')
+      .then(async response => ({ response, data: await response.json() }))
+      .then(({ response, data }) => {
+        if (cancelled) return;
+        if (response.ok && data.success) setStaff(data.data);
+        else setError(data.error || 'Could not load staff');
+      })
+      .catch(() => {
+        if (!cancelled) console.error('Failed to fetch staff');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, []);
 
   const handleCreateStaff = async (e: React.FormEvent) => {
@@ -66,7 +92,7 @@ export default function StaffPage() {
       } else {
         setError(data.error || 'Failed to create staff member');
       }
-    } catch (err) {
+    } catch {
       setError('Failed to create staff member. Please check your connection.');
     } finally {
       setIsSubmitting(false);
@@ -112,7 +138,7 @@ export default function StaffPage() {
       } else {
         setError(data.error || 'Could not remove staff');
       }
-    } catch (err) {
+    } catch {
       setError('Could not remove staff');
     }
   };
@@ -202,9 +228,12 @@ export default function StaffPage() {
                       <p className="text-xs text-slate-500">{s.phone}</p>
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-500 font-medium">
-                      {s.classes?.length > 0 
-                        ? s.classes.map((c: any) => c.name).join(', ') 
-                        : 'None'}
+                      {(() => {
+                        const assignedClasses = new Map<string, string>();
+                        for (const assignment of s.classAssignments || []) assignedClasses.set(assignment.class.id, assignment.class.name);
+                        for (const schoolClass of s.classes || []) assignedClasses.set(schoolClass.id, schoolClass.name);
+                        return assignedClasses.size ? Array.from(assignedClasses.values()).join(', ') : 'None';
+                      })()}
                     </td>
                     <td className="px-6 py-4 text-right relative">
                       {isSuperAdmin && <button 

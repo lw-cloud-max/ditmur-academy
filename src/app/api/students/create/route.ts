@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { isSameRequestOrigin } from '@/lib/request-origin';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import { isSuperAdmin } from '@/lib/permissions';
+import { hasClassTeacherAssignment } from '@/lib/class-teacher-access';
 
 export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'private, no-store, max-age=0' };
@@ -11,18 +13,30 @@ const normalizePhone = (value: string) => value.replace(/\D/g, '').replace(/^0/,
 const normalizeEmail = (value: string | null) => (value || '').trim().toLowerCase();
 type SessionActor = { user?: { id?: string; role?: string; staffRole?: string } } | null | undefined;
 
-function isClassTeacher(session: SessionActor) {
-  return session?.user?.role === 'STAFF' && ['TEACHER', 'ACCOUNTANT_TEACHER'].includes(session.user.staffRole || '');
-}
-
-type ParentChoice = { id: string; fullName: string; email: string | null; phone: string };
+type LinkedStudentSummary = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  class: { name: string } | null;
+};
+type ParentChoice = {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string;
+  students?: LinkedStudentSummary[];
+};
 
 type CreateOutcome =
   | { kind: 'matches'; matches: ParentChoice[] }
-  | { kind: 'ambiguous' }
+  | { kind: 'ambiguous'; matches?: ParentChoice[] }
   | { kind: 'partial' }
   | { kind: 'confirm_new' }
   | { kind: 'created'; studentId: string; parentId: string; parentCreated: boolean };
+
+function isClassTeacher(session: SessionActor) {
+  return session?.user?.role === 'STAFF' && ['TEACHER', 'ACCOUNTANT_TEACHER'].includes(session.user.staffRole || '');
+}
 
 export async function POST(req: Request) {
   try {
@@ -30,8 +44,8 @@ export async function POST(req: Request) {
     if (!session?.user || !(isSuperAdmin(session) || isClassTeacher(session))) {
       return NextResponse.json({ success: false, error: 'Assigned class teacher or super admin required' }, { status: 403, headers: noStore });
     }
-    const origin = req.headers.get('origin');
-    if (origin && new URL(origin).host !== new URL(req.url).host) {
+    const superAdmin = isSuperAdmin(session);
+    if (!isSameRequestOrigin(req)) {
       return NextResponse.json({ success: false, error: 'Request origin not allowed' }, { status: 403, headers: noStore });
     }
     const raw: unknown = await req.json();
@@ -70,9 +84,9 @@ export async function POST(req: Request) {
     if (parentId && !confirmedParentMatch) {
       return NextResponse.json({ success: false, error: 'Review and confirm the selected existing Parent record first.' }, { status: 400, headers: noStore });
     }
-    const schoolClass = await prisma.class.findUnique({ where: { id: classId }, select: { id: true, name: true, teacherId: true } });
+    const schoolClass = await prisma.class.findUnique({ where: { id: classId }, select: { id: true, name: true } });
     if (!schoolClass) return NextResponse.json({ success: false, error: 'Selected class was not found' }, { status: 404, headers: noStore });
-    if (!isSuperAdmin(session) && schoolClass.teacherId !== session.user.id) {
+    if (!superAdmin && !(await hasClassTeacherAssignment(schoolClass.id, session.user.id!))) {
       return NextResponse.json({ success: false, error: 'You may add students only to your assigned class' }, { status: 403, headers: noStore });
     }
 
@@ -92,12 +106,29 @@ export async function POST(req: Request) {
       let chosenParent: ParentChoice | null = null;
       let parentCreated = false;
       if (parentId) {
+        // A class teacher can confirm one unambiguous exact match, but cannot
+        // choose among multiple accounts even by submitting a crafted ID.
+        if (matches.length > 1 && !superAdmin) return { kind: 'ambiguous' } as CreateOutcome;
         chosenParent = matches.find(parent => parent.id === parentId) || null;
         if (!chosenParent) return { kind: 'partial' } as CreateOutcome;
       } else if (matches.length === 1) {
         return { kind: 'matches', matches } as CreateOutcome;
       } else if (matches.length > 1) {
-        return { kind: 'ambiguous' } as CreateOutcome;
+        if (!superAdmin) return { kind: 'ambiguous' } as CreateOutcome;
+        const candidates = await tx.parent.findMany({
+          where: { id: { in: matches.map(parent => parent.id) } },
+          select: {
+            id: true, fullName: true, email: true, phone: true,
+            students: {
+              where: { status: 'ACTIVE' },
+              select: { id: true, firstName: true, lastName: true, class: { select: { name: true } } },
+              orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+              take: 25
+            }
+          },
+          orderBy: { fullName: 'asc' }
+        });
+        return { kind: 'ambiguous', matches: candidates } as CreateOutcome;
       } else if (partialMatches.length) {
         return { kind: 'partial' } as CreateOutcome;
       } else if (!confirmedNewParent) {
@@ -126,7 +157,14 @@ export async function POST(req: Request) {
     }, { isolationLevel: 'Serializable' });
 
     if (result.kind === 'ambiguous') {
-      return NextResponse.json({ success: false, error: 'Multiple Parent records match those contacts. Ask the super admin to review; no records were created.' }, { status: 409, headers: noStore });
+      if (result.matches?.length && superAdmin) {
+        return NextResponse.json({ success: false, needsParentChoice: true, ambiguousMatches: true, matches: result.matches,
+          error: 'Several Parent records match those contacts. Review the linked students and classes, then choose the correct Parent. No Parent or student record has been changed.'
+        }, { status: 409, headers: noStore });
+      }
+      return NextResponse.json({ success: false,
+        error: 'Multiple Parent records match those contacts. Only the super admin can review the candidate accounts; no records were created or changed.'
+      }, { status: 409, headers: noStore });
     }
     if (result.kind === 'matches') {
       return NextResponse.json({ success: false, needsParentChoice: true, matches: result.matches,

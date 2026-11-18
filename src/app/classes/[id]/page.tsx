@@ -98,7 +98,7 @@ export default function ClassDetailsPage() {
     return () => { active = false; window.clearInterval(timer); };
   }, [selectedTerm, canEditResults]);
   const scoreEntryOpen = !!scoreEntryWindow && scoreEntryWindow.term === selectedTerm && scoreEntryWindow.isOpen;
-  const canAddStudent = isSuperAdmin || (isClassTeacher && classInfo?.teacherId === session?.user?.id);
+  const canAddStudent = isSuperAdmin || (isClassTeacher && classInfo?.teacherIds?.includes(session?.user?.id || ''));
 
   const tabs = [
     { id: 'members', label: 'Members', icon: Users },
@@ -166,7 +166,7 @@ export default function ClassDetailsPage() {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold text-slate-900">{classInfo?.name || 'Class Details'}</h1>
-            <p className="text-slate-500 mt-1">{classInfo?.level} • Class Teacher: <span className="text-slate-400 italic">{classInfo?.teacher ? `${classInfo.teacher.firstName} ${classInfo.teacher.lastName}` : 'Unassigned'}</span></p>
+            <p className="text-slate-500 mt-1">{classInfo?.level} • Class Teachers: <span className="text-slate-400 italic">{classInfo?.teachers?.length ? classInfo.teachers.map((teacher: { firstName: string; lastName: string }) => `${teacher.firstName} ${teacher.lastName}`).join(', ') : 'Unassigned'}</span></p>
           </div>
           <div className="flex items-center gap-4 bg-slate-50 px-6 py-3 rounded-xl border border-slate-100">
             <div className="text-center">

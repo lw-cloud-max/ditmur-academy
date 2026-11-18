@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { isSameRequestOrigin } from '@/lib/request-origin';
 import { put } from '@vercel/blob';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { isSuperAdmin } from '@/lib/permissions';
+import { hasClassTeacherAssignment } from '@/lib/class-teacher-access';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -18,8 +20,7 @@ export async function POST(req: Request) {
     if (!session?.user || !(isSuperAdmin(session) || isClassTeacher)) {
       return NextResponse.json({ success: false, error: 'Assigned class teacher or super admin required' }, { status: 403, headers: noStore });
     }
-    const origin = req.headers.get('origin');
-    if (origin && new URL(origin).host !== new URL(req.url).host) {
+    if (!isSameRequestOrigin(req)) {
       return NextResponse.json({ success: false, error: 'Request origin not allowed' }, { status: 403, headers: noStore });
     }
     const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
@@ -41,8 +42,10 @@ export async function POST(req: Request) {
     const student = await prisma.student.findUnique({ where: { id: studentId }, select: { id: true, status: true, classId: true } });
     if (!student || student.status !== 'ACTIVE') return NextResponse.json({ success: false, error: 'Active student not found' }, { status: 404, headers: noStore });
     if (!isSuperAdmin(session)) {
-      const assigned = student.classId ? await prisma.class.findUnique({ where: { id: student.classId }, select: { teacherId: true } }) : null;
-      if (!isClassTeacher || assigned?.teacherId !== session.user.id) {
+      const assigned = isClassTeacher && student.classId
+        ? await hasClassTeacherAssignment(student.classId, session.user.id)
+        : false;
+      if (!isClassTeacher || !assigned) {
         return NextResponse.json({ success: false, error: 'Only the assigned class teacher may upload this student photo' }, { status: 403, headers: noStore });
       }
     }

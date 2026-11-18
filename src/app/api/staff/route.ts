@@ -18,7 +18,11 @@ export async function GET(req: Request) {
       select: {
         id: true, firstName: true, lastName: true, role: true,
         // Staff contact details should not be sent to students/parents.
-        ...(isSuperAdmin(session) ? { email: true, phone: true, classes: { select: { id: true, name: true } } } : {})
+        ...(isSuperAdmin(session) ? {
+          email: true, phone: true,
+          classes: { select: { id: true, name: true } },
+          classAssignments: { select: { class: { select: { id: true, name: true } } } }
+        } : {})
       },
       orderBy: { firstName: 'asc' }
     });

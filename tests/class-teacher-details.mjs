@@ -18,11 +18,23 @@ function loadRoute(session, prisma) {
   return mod.exports;
 }
 
-test('class detail request includes the assigned teacher identity', async () => {
+const teacherSelect = { id: true, firstName: true, lastName: true, role: true, status: true };
+
+test('class detail request includes all assigned class teachers and their identities', async () => {
   const prisma = {
     class: { findMany: async args => {
-      assert.deepEqual(args.include.teacher.select, { id: true, firstName: true, lastName: true, role: true, status: true });
-      return [{ id: 'C1', name: 'Primary 1', level: 'Primary', teacherId: 'T1', teacher: { id: 'T1', firstName: 'Ada', lastName: 'Teacher', role: 'TEACHER', status: 'ACTIVE' } }];
+      assert.deepEqual(args.include.teacher.select, teacherSelect);
+      assert.deepEqual(args.include.teacherAssignments.select, {
+        staffId: true, assignedAt: true, staff: { select: teacherSelect }
+      });
+      return [{
+        id: 'C1', name: 'Primary 1', level: 'Primary', teacherId: 'T1',
+        teacher: { id: 'T1', firstName: 'Ada', lastName: 'Teacher', role: 'TEACHER', status: 'ACTIVE' },
+        teacherAssignments: [
+          { staffId: 'T1', assignedAt: new Date('2026-01-01'), staff: { id: 'T1', firstName: 'Ada', lastName: 'Teacher', role: 'TEACHER', status: 'ACTIVE' } },
+          { staffId: 'T2', assignedAt: new Date('2026-01-02'), staff: { id: 'T2', firstName: 'Kemi', lastName: 'CoTeacher', role: 'ACCOUNTANT_TEACHER', status: 'ACTIVE' } }
+        ]
+      }];
     } },
     student: { groupBy: async () => [{ classId: 'C1', _count: { id: 1 } }] }
   };
@@ -30,7 +42,9 @@ test('class detail request includes the assigned teacher identity', async () => 
   const response = await route.GET(new Request('https://ditmur.test/api/classes?includeTeacher=1'));
   const json = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(json.data[0].teacher.firstName, 'Ada');
+  assert.deepEqual(json.data[0].teacherIds, ['T1', 'T2']);
+  assert.deepEqual(json.data[0].teachers.map(item => item.id), ['T1', 'T2']);
+  assert.equal(json.data[0].teachers[1].firstName, 'Kemi');
   assert.equal(json.data[0]._count.students, 1);
 });
 

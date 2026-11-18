@@ -89,7 +89,7 @@ export default function StudentsPage() {
   }, [userRole, session?.user?.id]);
 
   const canEditStudent = (student: any) => isSuperAdmin ||
-    (isClassTeacher && student.class?.teacherId === session?.user?.id);
+    (isClassTeacher && student.class?.teacherAssignments?.some((assignment: { staffId: string }) => assignment.staffId === session?.user?.id));
 
   const handleMarkInactive = async (id: string, name: string) => {
     if (!window.confirm(`Mark ${name} as inactive because they have left the school? Their grades, invoices and other records will be kept, and Student login will stop.`)) return;
@@ -444,7 +444,7 @@ export default function StudentsPage() {
                               {isSuperAdmin && <button onClick={() => openModal(student, 'class')} className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors">
                                 <BookOpen className="w-4 h-4 text-slate-400" /> Move to Another Class
                               </button>}
-                              {(isSuperAdmin || (userRole === 'STAFF' && ['TEACHER', 'ACCOUNTANT_TEACHER'].includes(session?.user?.staffRole || '') && student.class?.teacherId === session?.user?.id)) && <button onClick={() => openModal(student, 'parent')} className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors">
+                              {canEditStudent(student) && <button onClick={() => openModal(student, 'parent')} className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors">
                                 <LinkIcon className="w-4 h-4 text-slate-400" /> Link Existing Parent
                               </button>}
                               

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 test('login displays the same official asset in light badges, without dark blend or cropping',()=>{
- const login=fs.readFileSync('src/app/login/page.tsx','utf8');
+ const login=fs.readFileSync('src/app/login/LoginForm.tsx','utf8');
  assert.equal((login.match(/src="\/logo\.jpg"/g)||[]).length,2);
  assert.doesNotMatch(login,/mix-blend-multiply/);
  assert.match(login,/w-36 h-36[^"\n]*mx-auto[^"\n]*bg-white/);

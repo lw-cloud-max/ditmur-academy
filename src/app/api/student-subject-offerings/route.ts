@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { isSameRequestOrigin } from '@/lib/request-origin';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import { isSuperAdmin } from '@/lib/permissions';
+import { hasClassTeacherAssignment } from '@/lib/class-teacher-access';
 
 export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'private, no-store, max-age=0' };
@@ -11,9 +13,12 @@ const isTeachingStaff = (session: SessionActor) =>
   session?.user?.role === 'STAFF' && ['TEACHER', 'ACCOUNTANT_TEACHER'].includes(session.user.staffRole || '');
 
 async function canManageClass(session: SessionActor, classId: string) {
-  const schoolClass = await prisma.class.findUnique({ where: { id: classId }, select: { id: true, name: true, teacherId: true } });
+  const schoolClass = await prisma.class.findUnique({ where: { id: classId }, select: { id: true, name: true } });
   if (!schoolClass) return { schoolClass: null, allowed: false };
-  return { schoolClass, allowed: isSuperAdmin(session) || (isTeachingStaff(session) && schoolClass.teacherId === session?.user?.id) };
+  const assignedTeacher = isTeachingStaff(session) && session?.user?.id
+    ? await hasClassTeacherAssignment(schoolClass.id, session.user.id)
+    : false;
+  return { schoolClass, allowed: isSuperAdmin(session) || assignedTeacher };
 }
 
 export async function GET(req: Request) {
@@ -65,8 +70,7 @@ export async function POST(req: Request) {
     if (!session?.user || !(isSuperAdmin(session) || isTeachingStaff(session))) {
       return NextResponse.json({ success: false, error: 'Assigned class teacher or super admin required' }, { status: 403, headers: noStore });
     }
-    const origin = req.headers.get('origin');
-    if (origin && new URL(origin).host !== new URL(req.url).host) {
+    if (!isSameRequestOrigin(req)) {
       return NextResponse.json({ success: false, error: 'Request origin not allowed' }, { status: 403, headers: noStore });
     }
     const raw: unknown = await req.json();

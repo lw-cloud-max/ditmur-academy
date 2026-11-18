@@ -6,8 +6,11 @@ import { useSession } from 'next-auth/react';
 import { ArrowLeft, CheckCircle2, Loader2, Save, UserPlus, Users } from 'lucide-react';
 import Link from 'next/link';
 
-type SchoolClass = { id: string; name: string; level: string; teacherId?: string | null };
-type ParentMatch = { id: string; fullName: string; email: string | null; phone: string };
+type SchoolClass = { id: string; name: string; level: string; teacherIds?: string[] };
+type ParentMatch = {
+  id: string; fullName: string; email: string | null; phone: string;
+  students?: { id: string; firstName: string; lastName: string; class: { name: string } | null }[];
+};
 
 export default function NewStudentPage() {
   const { data: session, status: sessionStatus } = useSession();
@@ -33,11 +36,11 @@ export default function NewStudentPage() {
   useEffect(() => {
     if (sessionStatus !== 'authenticated' || !(isSuperAdmin || isClassTeacher)) return;
     let active = true;
-    fetch('/api/classes', { cache: 'no-store' })
+    fetch('/api/classes?includeTeacher=1', { cache: 'no-store' })
       .then(async response => {
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || 'Could not load classes');
-        const assigned = isSuperAdmin ? result.data : result.data.filter((item: SchoolClass) => item.teacherId === session?.user?.id);
+        const assigned = isSuperAdmin ? result.data : result.data.filter((item: SchoolClass) => item.teacherIds?.includes(session?.user?.id || ''));
         if (!active) return;
         setClasses(assigned);
         if (initialClassId && assigned.some((item: SchoolClass) => item.id === initialClassId)) setSelectedClass(initialClassId);
@@ -104,7 +107,7 @@ export default function NewStudentPage() {
           <select required value={selectedClass} onChange={event => setSelectedClass(event.target.value)} className="mt-1 block w-full rounded-lg border p-3 bg-white" disabled={!isSuperAdmin}>
             <option value="">Select assigned class</option>{classes.map(item => <option key={item.id} value={item.id}>{item.name} — {item.level}</option>)}
           </select>
-          {isClassTeacher && !isSuperAdmin && <span className="mt-1 block text-xs text-slate-500">You can add students only to your assigned class.</span>}
+          {isClassTeacher && !isSuperAdmin && <span className="mt-1 block text-xs text-slate-500">You can add students only to a class assigned to you.</span>}
         </label>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block text-sm font-semibold">First name<input required maxLength={80} value={form.firstName} onChange={event => setForm({ ...form, firstName: event.target.value })} className="mt-1 block w-full rounded-lg border p-3" /></label>
@@ -125,12 +128,15 @@ export default function NewStudentPage() {
         </div>
 
         {parentMatches.length > 0 && <fieldset className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-4">
-          <legend className="px-1 font-bold text-blue-950">Select the existing Parent record</legend>
+          <legend className="px-1 font-bold text-blue-950">{parentMatches.length > 1 ? 'Super admin review: choose the correct Parent' : 'Select the existing Parent record'}</legend>
+          {parentMatches.length > 1 && <p className="text-sm text-blue-900">Choose using the linked-student and class context. Class teachers cannot choose between ambiguous Parent records. No records will be merged or overwritten.</p>}
           {parentMatches.map(parent => <label key={parent.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-3 ${selectedParentId === parent.id ? 'border-blue-700 ring-2 ring-blue-200' : 'border-slate-200'}`}>
             <input type="radio" name="existing-parent" checked={selectedParentId === parent.id} onChange={() => { setSelectedParentId(parent.id); setConfirmNewParent(false); }} className="mt-1" />
-            <span><strong>{parent.fullName}</strong><span className="block text-sm text-slate-600">{parent.email || 'No email'} · {parent.phone}</span><span className="block text-xs text-slate-500">Parent ID: {parent.id}</span></span>
+            <span className="min-w-0 flex-1"><strong>{parent.fullName}</strong><span className="block text-sm text-slate-600">{parent.email || 'No email'} · {parent.phone}</span><span className="block text-xs text-slate-500">Parent ID: {parent.id}</span>
+              {parent.students && <span className="mt-2 block text-xs text-slate-700"><strong>Linked active students:</strong>{parent.students.length ? <ul className="mt-1 list-disc pl-5">{parent.students.map(student => <li key={student.id}>{student.firstName} {student.lastName} — {student.class?.name || 'No class assigned'}</li>)}</ul> : <span className="ml-1">None</span>}</span>}
+            </span>
           </label>)}
-          {selectedParentId && <p className="text-sm text-blue-900">The student will be linked to the selected existing Parent. No Parent details or login will be changed.</p>}
+          {selectedParentId && <p className="text-sm text-blue-900">The student will be linked to the selected existing Parent. No Parent details, student records or login will be changed.</p>}
         </fieldset>}
 
         {notice && notice.toLowerCase().includes('new guardian') && parentMatches.length === 0 && <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">

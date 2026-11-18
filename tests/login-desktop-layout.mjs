@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 test('desktop login form is wider and remains naturally scrollable', () => {
-  const page = fs.readFileSync('src/app/login/page.tsx', 'utf8');
+  const page = fs.readFileSync('src/app/login/LoginForm.tsx', 'utf8');
   assert.match(page, /max-w-\[500px\]/);
   assert.match(page, /overflow-x-hidden/);
   assert.doesNotMatch(page, /flex flex-col md:flex-row overflow-hidden/);
@@ -11,7 +11,7 @@ test('desktop login form is wider and remains naturally scrollable', () => {
 });
 
 test('readability changes keep exact wording, role actions and auth flow', () => {
-  const page = fs.readFileSync('src/app/login/page.tsx', 'utf8');
+  const page = fs.readFileSync('src/app/login/LoginForm.tsx', 'utf8');
   assert.match(page, /real-time academic records, live CBT assessments, and learning tools/);
   assert.match(page, /Secure Access/);
   assert.match(page, /AI Powered/);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import ts from 'typescript';
 import fs from 'node:fs';
+import { requestOrigin } from './support/load-request-origin.mjs';
 
 const source = fs.readFileSync(new URL('../src/app/api/student-subject-offerings/route.ts', import.meta.url), 'utf8');
 const javascript = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
@@ -10,9 +11,11 @@ function loadRoute(session, prisma) {
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', javascript)(key => {
     if (key === 'next/server') return next;
+    if (key === '@/lib/request-origin') return requestOrigin;
     if (key === '@/auth') return { auth: async () => session };
     if (key === '@/lib/prisma') return { prisma };
     if (key === '@/lib/permissions') return { isSuperAdmin: value => value?.user?.id === 'admin-1' && value?.user?.role === 'ADMIN' };
+    if (key === '@/lib/class-teacher-access') return { hasClassTeacherAssignment: async (classId, staffId) => !!(await prisma.classTeacher?.findUnique({ where: { classId_staffId: { classId, staffId } } })) };
     throw new Error(`Unexpected import: ${key}`);
   }, mod, mod.exports);
   return mod.exports;
@@ -32,13 +35,17 @@ function mockPrisma({ assignedTeacherId = 'teacher-1', studentIds = ['S1'], grad
       deleteMany: async () => { writes.deleteMany++; return { count: 0 }; }
     }
   };
-  return { writes, class: { findUnique: async () => ({ id: 'C1', name: 'Primary 1', teacherId: assignedTeacherId }) },
+  return { writes,
+    class: { findUnique: async () => ({ id: 'C1', name: 'Primary 1' }) },
+    classTeacher: { findUnique: async ({ where }) => where.classId_staffId.staffId === assignedTeacherId ? { classId: 'C1' } : null },
     $transaction: async callback => callback(tx) };
 }
 
 test('teacher cannot manage subjects for a class assigned to someone else', async () => {
   let transactionCount = 0;
-  const prisma = { class: { findUnique: async () => ({ id: 'C1', teacherId: 'teacher-2' }) }, $transaction: async () => { transactionCount++; } };
+  const prisma = { class: { findUnique: async () => ({ id: 'C1', name: 'Primary 1' }) },
+    classTeacher: { findUnique: async ({ where }) => where.classId_staffId.staffId === 'teacher-2' ? { classId: 'C1' } : null },
+    $transaction: async () => { transactionCount++; } };
   const route = loadRoute(teacher, prisma);
   const response = await route.POST(postRequest({ classId: 'C1', term: 'First Term 2026-2027', confirmed: true,
     offerings: [{ studentId: 'S1', subjectIds: ['SUB1'] }] }));

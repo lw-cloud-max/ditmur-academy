@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { isSuperAdmin } from '@/lib/permissions';
+import { hasClassTeacherAssignment } from '@/lib/class-teacher-access';
 
 export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'private, no-store, max-age=0' };
@@ -22,8 +23,10 @@ export async function GET(req: Request) {
     if (!student || student.status !== 'ACTIVE') return NextResponse.json({ success: false, error: 'Active student not found' }, { status: 404, headers: noStore });
     if (!isSuperAdmin(session)) {
       const isTeacher = session.user.role === 'STAFF' && ['TEACHER', 'ACCOUNTANT_TEACHER'].includes(session.user.staffRole || '');
-      const assigned = student.classId ? await prisma.class.findUnique({ where: { id: student.classId }, select: { teacherId: true } }) : null;
-      if (!isTeacher || assigned?.teacherId !== session.user.id) {
+      const assigned = isTeacher && student.classId
+        ? await hasClassTeacherAssignment(student.classId, session.user.id)
+        : false;
+      if (!isTeacher || !assigned) {
         return NextResponse.json({ success: false, error: 'Only the assigned class teacher can search Parent accounts for this student' }, { status: 403, headers: noStore });
       }
     }
