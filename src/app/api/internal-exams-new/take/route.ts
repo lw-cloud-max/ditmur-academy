@@ -4,6 +4,20 @@ import { auth } from '@/auth';
 
 export const dynamic = 'force-dynamic';
 
+// Scores are private to admins, the exam's creator and assigned class teachers.
+// All Classes exams have no single assigned class, so only creator/admins qualify.
+async function canViewScores(user: { id?: string; role?: string }, exam: { createdBy: string; classId: string | null }): Promise<boolean> {
+  if (user.role === 'ADMIN') return true;
+  if (user.role !== 'STAFF' || !user.id) return false;
+  if (exam.createdBy === user.id) return true;
+  if (!exam.classId) return false;
+  const assignment = await prisma.classTeacher.findUnique({
+    where: { classId_staffId: { classId: exam.classId, staffId: user.id } },
+    select: { classId: true }
+  });
+  return Boolean(assignment);
+}
+
 // POST: Start (or resume) a student's exam, never return correct answers.
 export async function POST(req: Request) {
   try {
@@ -15,59 +29,57 @@ export async function POST(req: Request) {
     if (typeof examId !== 'string' || !examId) {
       return NextResponse.json({ success: false, error: 'Exam ID required' }, { status: 400 });
     }
-    const [student, exam] = await Promise.all([
-      prisma.student.findUnique({ where: { id: session.user.id }, select: { classId: true } }),
-      prisma.internalExamNew.findUnique({ where: { id: examId }, include: { questions: { orderBy: { orderIndex: 'asc' } } } })
-    ]);
+    const student = await prisma.student.findUnique({ where: { id: session.user.id }, select: { classId: true } });
     if (!student) return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });
-    if (!exam) return NextResponse.json({ success: false, error: 'Exam not found' }, { status: 404 });
-    if (exam.classId && exam.classId !== student.classId) {
-      return NextResponse.json({ success: false, error: 'This exam is not assigned to your class' }, { status: 403 });
-    }
-    if (!exam.isActive || exam.questions.length === 0) {
-      return NextResponse.json({ success: false, error: 'Exam is not available' }, { status: 403 });
-    }
-    const now = new Date();
-    if ((exam.startTime && exam.startTime > now) || (exam.endTime && exam.endTime < now)) {
-      return NextResponse.json({ success: false, error: 'Exam is outside its scheduled time' }, { status: 403 });
-    }
-
-    let attempt = await prisma.internalExamAttempt.findUnique({
-      where: { examId_studentId: { examId, studentId: session.user.id } }
-    });
-    if (attempt?.submittedAt) {
-      return NextResponse.json({ success: false, error: 'You have already submitted this exam' }, { status: 409 });
-    }
-    if (!attempt) {
-      // A double click can race the unique constraint; return the existing attempt.
-      try {
-        attempt = await prisma.internalExamAttempt.create({
-          data: { examId, studentId: session.user.id }
+    // Serialize attempt creation with draft edits and status changes. A stale
+    // active-exam read must never create an attempt after editing begins.
+    return await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "InternalExamNew" WHERE "id" = ${examId} FOR SHARE`;
+      const exam = await tx.internalExamNew.findUnique({ where: { id: examId }, include: { questions: { orderBy: { orderIndex: 'asc' } } } });
+      if (!exam) return NextResponse.json({ success: false, error: 'Exam not found' }, { status: 404 });
+      if (exam.classId && exam.classId !== student.classId) {
+        return NextResponse.json({ success: false, error: 'This exam is not assigned to your class' }, { status: 403 });
+      }
+      if (!exam.isActive || exam.questions.length === 0) {
+        return NextResponse.json({ success: false, error: 'Exam is not available' }, { status: 403 });
+      }
+      const now = new Date();
+      if ((exam.startTime && exam.startTime > now) || (exam.endTime && exam.endTime < now)) {
+        return NextResponse.json({ success: false, error: 'Exam is outside its scheduled time' }, { status: 403 });
+      }
+      let attempt = await tx.internalExamAttempt.findUnique({
+        where: { examId_studentId: { examId, studentId: session.user.id } }
+      });
+      if (attempt?.submittedAt) {
+        return NextResponse.json({ success: false, error: 'You have already submitted this exam' }, { status: 409 });
+      }
+      if (!attempt) {
+        // Multiple students can start concurrently; duplicate clicks for one
+        // student converge on the unique (examId, studentId) record.
+        await tx.internalExamAttempt.createMany({
+          data: [{ examId, studentId: session.user.id }], skipDuplicates: true
         });
-      } catch (error) {
-        attempt = await prisma.internalExamAttempt.findUnique({
+        attempt = await tx.internalExamAttempt.findUnique({
           where: { examId_studentId: { examId, studentId: session.user.id } }
         });
-        if (!attempt) throw error;
-        if (attempt.submittedAt) {
-          return NextResponse.json({ success: false, error: 'You have already submitted this exam' }, { status: 409 });
-        }
+        if (!attempt) throw new Error('Attempt could not be created');
+        if (attempt.submittedAt) return NextResponse.json({ success: false, error: 'You have already submitted this exam' }, { status: 409 });
       }
-    }
-    const questions = exam.questions.map(q => ({
-      id: q.id, questionNumber: q.orderIndex, text: q.text, imageUrl: q.imageUrl,
-      optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, marks: q.marks
-    }));
-    if (exam.shuffleQuestions) {
-      // Stable for this attempt across reloads; the server grades by question ID.
-      const hash = (text: string) => [...text].reduce((n, char) => (n * 31 + char.charCodeAt(0)) | 0, 7);
-      questions.sort((a, b) => hash(attempt.id + a.id) - hash(attempt.id + b.id));
-    }
-    return NextResponse.json({ success: true, data: {
-      attemptId: attempt.id, startedAt: attempt.startedAt,
-      exam: { id: exam.id, title: exam.title, durationMinutes: exam.durationMinutes,
-        totalMarks: exam.totalMarks, showResults: exam.showResults }, questions
-    } });
+      const questions = exam.questions.map(q => ({
+        id: q.id, questionNumber: q.orderIndex, text: q.text, imageUrl: q.imageUrl,
+        optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, marks: q.marks
+      }));
+      if (exam.shuffleQuestions) {
+        // Stable for this attempt across reloads; the server grades by question ID.
+        const hash = (text: string) => [...text].reduce((n, char) => (n * 31 + char.charCodeAt(0)) | 0, 7);
+        questions.sort((a, b) => hash(attempt.id + a.id) - hash(attempt.id + b.id));
+      }
+      return NextResponse.json({ success: true, data: {
+        attemptId: attempt.id, startedAt: attempt.startedAt,
+        exam: { id: exam.id, title: exam.title, durationMinutes: exam.durationMinutes,
+          totalMarks: exam.totalMarks, showResults: exam.showResults }, questions
+      } });
+    });
   } catch (error) {
     console.error('Start exam attempt error:', error);
     return NextResponse.json({ success: false, error: 'Failed to start exam' }, { status: 500 });
@@ -178,9 +190,9 @@ export async function GET(req: Request) {
 
       // Check if user is authorized to view
       const isStudent = session.user.role === 'STUDENT' && attempt.studentId === session.user.id;
-      const isStaff = session.user.role === 'ADMIN' || session.user.role === 'STAFF';
+      const allowedStaff = await canViewScores(session.user, attempt.exam);
 
-      if (!isStudent && !isStaff) {
+      if (!isStudent && !allowedStaff) {
         return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403 });
       }
 
@@ -225,7 +237,7 @@ export async function GET(req: Request) {
           },
           results
         }
-      });
+      }, { headers: { 'Cache-Control': 'private, no-store, max-age=0' } });
     }
 
     if (examId) {
@@ -234,15 +246,21 @@ export async function GET(req: Request) {
         return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403 });
       }
 
-      const attempts = await prisma.internalExamAttempt.findMany({
-        where: { examId },
-        include: {
-          student: { select: { id: true, firstName: true, lastName: true, class: { select: { name: true } } } }
-        },
-        orderBy: { score: 'desc' }
+      const exam = await prisma.internalExamNew.findUnique({
+        where: { id: examId }, select: { id: true, title: true, createdBy: true, classId: true }
       });
-
-      return NextResponse.json({ success: true, data: attempts });
+      if (!exam) return NextResponse.json({ success: false, error: 'Exam not found' }, { status: 404 });
+      if (!(await canViewScores(session.user, exam))) {
+        return NextResponse.json({ success: false, error: 'You do not have access to these scores' }, { status: 403 });
+      }
+      const attempts = await prisma.internalExamAttempt.findMany({
+        where: { examId, submittedAt: { not: null } },
+        select: { id: true, score: true, totalMarks: true, submittedAt: true,
+          student: { select: { id: true, firstName: true, lastName: true } } },
+        orderBy: { submittedAt: 'desc' }
+      });
+      return NextResponse.json({ success: true, data: attempts, exam: { id: exam.id, title: exam.title } },
+        { headers: { 'Cache-Control': 'private, no-store, max-age=0' } });
     }
 
     if (session.user.role !== 'STUDENT') {
@@ -262,7 +280,7 @@ export async function GET(req: Request) {
       score: a.submittedAt && a.exam.showResults ? a.score : null,
       totalMarks: a.submittedAt && a.exam.showResults ? a.totalMarks : null,
       isPassed: a.submittedAt && a.exam.showResults ? a.isPassed : null
-    })) });
+    })) }, { headers: { 'Cache-Control': 'private, no-store, max-age=0' } });
   } catch (error) {
     console.error('Get exam results error:', error);
     return NextResponse.json({ success: false, error: 'Failed to get results' }, { status: 500 });

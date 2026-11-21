@@ -430,7 +430,7 @@ export default function ClassDetailsPage() {
                     <th className="px-4 py-3 text-sm font-semibold min-w-[200px] sticky left-0 bg-[#0A192F] z-10">Student Name</th>
                     {PHYSICAL_SKILLS.map(skill => (
                       <th key={skill} className="px-2 py-3 text-[10px] font-semibold text-center border-l border-slate-700 uppercase tracking-wide text-blue-200">
-                        {skill}
+                        {skill === 'Swimming' ? 'Aerobics' : skill}
                       </th>
                     ))}
                     {AFFECTIVE_SKILLS.map(skill => (

@@ -241,7 +241,7 @@ export default function ReportSheetPage() {
                     <th className="p-2 border-r border-slate-300 font-bold text-slate-700 text-center">Total</th>
                     <th className="p-2 border-r border-slate-300 font-bold text-slate-700 text-center">Grade</th>
                     <th className="p-2 border-r border-slate-300 font-bold text-slate-700 text-center leading-tight">Class<br/>Average</th>
-                    <th className="p-2 border-r border-slate-300 font-bold text-slate-700 text-center">POS</th>
+                    <th className="p-2 border-r border-slate-300 font-bold text-slate-700 text-center">Position</th>
                     <th className="p-2 font-bold text-slate-700">Remark</th>
                   </tr>
                 </thead>
@@ -278,7 +278,7 @@ export default function ReportSheetPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-300">
                   {PHYSICAL_SKILLS.map(skill => (
-                    <tr key={skill}><td className="p-2 border-r border-slate-300">{skill}</td><td className="p-2 text-center font-medium">{getSkillRating(skill)}</td></tr>
+                    <tr key={skill}><td className="p-2 border-r border-slate-300">{skill === 'Swimming' ? 'Aerobics' : skill}</td><td className="p-2 text-center font-medium">{getSkillRating(skill)}</td></tr>
                   ))}
                 </tbody>
               </table>

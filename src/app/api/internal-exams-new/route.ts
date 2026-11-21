@@ -30,7 +30,8 @@ export async function GET(req: Request) {
           class: { select: { id: true, name: true } },
           creator: { select: { firstName: true, lastName: true } },
           questions: { orderBy: { orderIndex: 'asc' } },
-          attempts: { select: { id: true, studentId: true, score: true, submittedAt: true } }
+          // Detailed scores are served only by the authorized results endpoint.
+          attempts: { select: { id: true } }
         }
       });
       if (!exam) return NextResponse.json({ success: false, error: 'Exam not found' }, { status: 404 });
@@ -85,6 +86,10 @@ export async function POST(req: Request) {
     if (!title?.trim() || !subjectId || !Array.isArray(questionIds) || questionIds.length === 0) {
       return NextResponse.json({ success: false, error: 'Title, subject, and at least one question required' }, { status: 400 });
     }
+    if (classId != null && (typeof classId !== 'string' || classId.length > 150)) {
+      return NextResponse.json({ success: false, error: 'Invalid class' }, { status: 400 });
+    }
+    const selectedClassId = typeof classId === 'string' ? classId.trim() || null : null;
 
     const duration = Number(durationMinutes);
     const marks = Number(totalMarks);
@@ -143,9 +148,11 @@ export async function POST(req: Request) {
       where: { id: { in: questionIds }, subjectId, isActive: true }
     });
 
+    // A class exam accepts only that class's questions; an All Classes exam
+    // accepts only questions explicitly marked All Classes (classId = null).
     if (questions.length !== questionIds.length ||
-        (classId && questions.some(q => q.classId && q.classId !== classId))) {
-      return NextResponse.json({ success: false, error: 'Some questions are not available for this subject or class' }, { status: 400 });
+        questions.some(q => q.classId !== selectedClassId)) {
+      return NextResponse.json({ success: false, error: 'Some questions do not belong to the selected class and subject' }, { status: 400 });
     }
     // Preserve the teacher's selected order and distribute marks exactly.
     const questionById = new Map(questions.map(q => [q.id, q]));
@@ -159,7 +166,7 @@ export async function POST(req: Request) {
         isActive: isActive === true,
         description: description || null,
         subjectId,
-        classId: classId || null,
+        classId: selectedClassId,
         durationMinutes: duration,
         totalMarks: marks,
         passingMarks: pass,

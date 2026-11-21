@@ -19,7 +19,11 @@ export async function GET(req: Request) {
 
     const whereClause: any = { isActive: true };
     if (subjectId) whereClause.subjectId = subjectId;
+    if (classId && searchParams.get('classScope') === 'all') {
+      return NextResponse.json({ success: false, error: 'Choose a class or All Classes, not both' }, { status: 400 });
+    }
     if (classId) whereClause.classId = classId;
+    else if (searchParams.get('classScope') === 'all') whereClause.classId = null;
     if (topic) whereClause.topic = { contains: topic, mode: 'insensitive' };
     if (difficulty) whereClause.difficulty = difficulty;
 
@@ -139,7 +143,7 @@ export async function PATCH(req: Request) {
     // objects back into Prisma's update data; accept editable fields only.
     const data: {
       text?: string; optionA?: string; optionB?: string; optionC?: string; optionD?: string;
-      correctAnswer?: string; explanation?: string | null; topic?: string | null; difficulty?: string;
+      correctAnswer?: string; explanation?: string | null; topic?: string | null; difficulty?: string; classId?: string | null;
     } = {};
     for (const field of ['text', 'optionA', 'optionB', 'optionC', 'optionD'] as const) {
       if (body[field] === undefined) continue;
@@ -165,6 +169,16 @@ export async function PATCH(req: Request) {
         return NextResponse.json({ success: false, error: 'Invalid difficulty' }, { status: 400 });
       }
       data.difficulty = body.difficulty;
+    }
+    if (body.classId !== undefined) {
+      if (body.classId !== null && (typeof body.classId !== 'string' || !body.classId.trim() || body.classId.trim().length > 150)) {
+        return NextResponse.json({ success: false, error: 'Invalid class' }, { status: 400 });
+      }
+      const classId = typeof body.classId === 'string' ? body.classId.trim() : null;
+      if (classId && !(await prisma.class.findUnique({ where: { id: classId }, select: { id: true } }))) {
+        return NextResponse.json({ success: false, error: 'Class not found' }, { status: 400 });
+      }
+      data.classId = classId;
     }
     if (!Object.keys(data).length) return NextResponse.json({ success: false, error: 'No editable changes supplied' }, { status: 400 });
 

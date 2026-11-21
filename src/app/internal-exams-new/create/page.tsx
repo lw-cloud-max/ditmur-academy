@@ -49,10 +49,24 @@ export default function CreateExamPage() {
   }, []);
 
   useEffect(() => {
-    if (formData.subjectId) {
-      fetchQuestions();
-    }
-  }, [formData.subjectId]);
+    const controller = new AbortController();
+    let current = true;
+    setAvailableQuestions([]);
+    if (!formData.subjectId) { setLoading(false); return () => { current = false; controller.abort(); }; }
+    setLoading(true);
+    const query = new URLSearchParams({ subjectId: formData.subjectId });
+    if (formData.classId) query.set('classId', formData.classId);
+    else query.set('classScope', 'all');
+    fetch(`/api/internal-question-bank?${query.toString()}`, { signal: controller.signal })
+      .then(async res => {
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Could not load questions');
+        if (current) setAvailableQuestions(data.data);
+      })
+      .catch(error => { if (current && error.name !== 'AbortError') console.error('Error fetching questions:', error); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; controller.abort(); };
+  }, [formData.subjectId, formData.classId]);
 
   const fetchSubjectsAndClasses = async () => {
     try {
@@ -66,21 +80,6 @@ export default function CreateExamPage() {
       if (cData.success) setClasses(cData.data);
     } catch (error) {
       console.error('Error fetching data:', error);
-    }
-  };
-
-  const fetchQuestions = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/internal-question-bank?subjectId=${formData.subjectId}`);
-      const data = await res.json();
-      if (data.success) {
-        setAvailableQuestions(data.data);
-      }
-    } catch (error) {
-      console.error('Error fetching questions:', error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -176,7 +175,7 @@ export default function CreateExamPage() {
               <select
                 required
                 value={formData.subjectId}
-                onChange={(e) => setFormData({...formData, subjectId: e.target.value})}
+                onChange={(e) => { setSelectedQuestions([]); setAvailableQuestions([]); setFormData({...formData, subjectId: e.target.value}); }}
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-[#0033A0]"
               >
                 <option value="">Select Subject</option>
@@ -189,7 +188,7 @@ export default function CreateExamPage() {
               <label className="block text-sm font-medium text-slate-700 mb-1">Class (Optional)</label>
               <select
                 value={formData.classId}
-                onChange={(e) => setFormData({...formData, classId: e.target.value})}
+                onChange={(e) => { setSelectedQuestions([]); setAvailableQuestions([]); setFormData({...formData, classId: e.target.value}); }}
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-[#0033A0]"
               >
                 <option value="">All Classes</option>
@@ -313,6 +312,7 @@ export default function CreateExamPage() {
             Select Questions
           </h2>
 
+          <p className="text-sm text-slate-600 mb-4">Only questions assigned to the selected subject and class appear. All Classes exams use only questions marked All Classes.</p>
           {!formData.subjectId ? (
             <div className="text-center p-8 text-slate-500">
               <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -331,7 +331,7 @@ export default function CreateExamPage() {
                       <Loader2 className="w-6 h-6 animate-spin text-[#0033A0]" />
                     </div>
                   ) : availableQuestions.length === 0 ? (
-                    <p className="text-center text-slate-500 p-4">No questions available for this subject</p>
+                    <p className="text-center text-slate-500 p-4">No questions available for this subject and selected class</p>
                   ) : (
                     availableQuestions.map(q => (
                       <div

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { 
   Plus, Search, Filter, Loader2, X, Save, Clock, Users, BookOpen, 
-  CheckCircle2, AlertCircle, Play, Pause, Eye, Trash2, Edit2, Settings
+  CheckCircle2, AlertCircle, Play, Pause, Eye, Trash2, Edit2, Settings, BarChart3
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -249,7 +249,7 @@ export default function InternalExamsPage() {
                   </div>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => handleToggleActive(exam.id, exam.isActive)}
                     className={`flex-1 px-4 py-2 rounded-lg font-bold text-sm flex items-center justify-center gap-2 ${
@@ -267,6 +267,22 @@ export default function InternalExamsPage() {
                   >
                     <Eye className="w-4 h-4" />
                     View
+                  </Link>
+                  <Link
+                    href={`/internal-exams-new/${exam.id}/results`}
+                    aria-label={`View scores for ${exam.title}`}
+                    title="View scores"
+                    className="px-3 py-2 bg-violet-50 text-violet-700 rounded-lg hover:bg-violet-100 flex items-center justify-center gap-1 font-bold text-sm"
+                  >
+                    <BarChart3 className="w-4 h-4" /> Scores
+                  </Link>
+                  <Link
+                    href={`/internal-exams-new/${exam.id}/edit`}
+                    aria-label={`Edit ${exam.title}`}
+                    title="Edit exam"
+                    className="px-3 py-2 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 flex items-center justify-center"
+                  >
+                    <Edit2 className="w-4 h-4" />
                   </Link>
                   <button
                     onClick={() => handleDeleteExam(exam.id, exam.title)}

@@ -57,14 +57,17 @@ test('start blocks wrong class and allows assigned class without leaking answers
     startTime: null, endTime: null, durationMinutes: 30, totalMarks: 100,
     questions: [{ id: 'q1', correctAnswer: 'B', optionA: '1', optionB: '2', optionC: '3', optionD: '4', text: '1+1', marks: 100, orderIndex: 1 }] };
   let classId = 'class-2';
+  let attempt = null;
   const prisma = {
     student: { findUnique: async () => ({ classId }) },
     internalExamNew: { findUnique: async () => exam },
     internalExamAttempt: {
-      findUnique: async () => null,
-      create: async () => ({ id: 'attempt1', startedAt: new Date().toISOString() })
+      findUnique: async () => attempt,
+      createMany: async () => { attempt = { id: 'attempt1', startedAt: new Date().toISOString() }; return { count: 1 }; }
     }
   };
+  prisma.$queryRaw = async () => [];
+  prisma.$transaction = async fn => fn(prisma);
   const handler = route(take, { user: { role: 'STUDENT', id: 'STU1' } }, prisma);
   assert.equal((await handler.POST(request('/api/internal-exams-new/take', 'POST', { examId: 'e1' }))).status, 403);
   classId = 'class-1';
@@ -98,8 +101,8 @@ test('creating a published exam stores selected questions and marks adding up to
   const prisma = {
     staff: { findUnique: async () => ({ id: 'admin-1' }) },
     internalQuestionBank: { findMany: async () => [
-      { id: 'q1', subjectId: 'math', classId: null, text: 'one?', optionA: 'A', optionB: 'B', optionC: 'C', optionD: 'D', correctAnswer: 'A' },
-      { id: 'q2', subjectId: 'math', classId: null, text: 'two?', optionA: 'A', optionB: 'B', optionC: 'C', optionD: 'D', correctAnswer: 'B' }
+      { id: 'q1', subjectId: 'math', classId: 'class-1', text: 'one?', optionA: 'A', optionB: 'B', optionC: 'C', optionD: 'D', correctAnswer: 'A' },
+      { id: 'q2', subjectId: 'math', classId: 'class-1', text: 'two?', optionA: 'A', optionB: 'B', optionC: 'C', optionD: 'D', correctAnswer: 'B' }
     ] },
     internalExamNew: { create: async ({ data }) => { stored = data; return { id: 'e1' }; } }
   };

@@ -128,7 +128,8 @@ export default function InternalQuestionBankPage() {
           optionA: editQ.optionA, optionB: editQ.optionB,
           optionC: editQ.optionC, optionD: editQ.optionD,
           correctAnswer: editQ.correctAnswer,
-          explanation: editQ.explanation, topic: editQ.topic, difficulty: editQ.difficulty
+          explanation: editQ.explanation, topic: editQ.topic, difficulty: editQ.difficulty,
+          classId: editQ.classId || null
         })
       });
       const data = await res.json();
@@ -173,7 +174,7 @@ export default function InternalQuestionBankPage() {
       const res = await fetch('/api/internal-question-bank', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ questions: parsed.questions.map(question => ({ ...question, subjectId: newQ.subjectId })) })
+        body: JSON.stringify({ questions: parsed.questions.map(question => ({ ...question, subjectId: newQ.subjectId, classId: newQ.classId || null })) })
       });
       const data = await res.json();
       if (data.success) {
@@ -391,6 +392,13 @@ export default function InternalQuestionBankPage() {
               {subjects.map(subject => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
             </select>
           </label>
+          <label className="mb-3 block text-sm font-semibold text-emerald-950">Class for these questions
+            <select value={newQ.classId} onChange={e => setNewQ({ ...newQ, classId: e.target.value })}
+              className="mt-1 block w-full rounded-lg border border-emerald-200 bg-white p-3">
+              <option value="">All Classes</option>
+              {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
           <textarea
             value={bulkCsv}
             onChange={(e) => setBulkCsv(e.target.value)}
@@ -600,11 +608,9 @@ export default function InternalQuestionBankPage() {
                     <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded text-xs font-bold">
                       {q.subject.name}
                     </span>
-                    {q.class && (
-                      <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-xs font-bold">
-                        {q.class.name}
-                      </span>
-                    )}
+                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-xs font-bold">
+                      {q.class?.name || 'All Classes'}
+                    </span>
                     {q.topic && (
                       <span className="px-2 py-0.5 bg-purple-100 text-purple-700 rounded text-xs">
                         {q.topic}
@@ -671,6 +677,14 @@ export default function InternalQuestionBankPage() {
               </button>
             </div>
             <form onSubmit={handleUpdateQuestion} className="p-6 space-y-4">
+              <label className="block text-sm font-medium text-slate-700">Class for this question
+                <select value={editQ.classId || ''} onChange={e => setEditQ({ ...editQ, classId: e.target.value || null })}
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                  <option value="">All Classes</option>
+                  {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                <span className="block mt-1 text-xs text-slate-500">Changing the class affects future question selection, not questions already copied into exams.</span>
+              </label>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Question</label>
                 <textarea
