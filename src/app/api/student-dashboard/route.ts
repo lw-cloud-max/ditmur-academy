@@ -38,24 +38,49 @@ export async function GET(req: Request) {
 
     let totalScore = 0;
     let totalSubjects = 0;
-    safeStudent.grades.forEach((g: any) => {
+    safeStudent.grades.forEach(g => {
       totalScore += (g.total || 0);
       totalSubjects++;
     });
     const average = totalSubjects > 0 ? (totalScore / totalSubjects).toFixed(1) : "0.0";
 
-    let upcomingExams: any[] = [];
-    try {
-      upcomingExams = await prisma.internalExam.findMany({
-        where: { 
-          classId: student.classId || undefined,
-          isActive: true
-        },
-        include: { subject: true }
-      });
-    } catch (e) {
-      console.error("Prisma error ignored for exams:", e);
-    }
+    // New internal exams use a separate attempt model from the legacy CBT
+    // and InternalResult models. Count submitted attempts only; never return
+    // their scores or answer keys from the dashboard.
+    const [newAttempts, newExams, legacyExams] = await Promise.all([
+      prisma.internalExamAttempt.findMany({
+        where: { studentId: normalizedId }, select: { examId: true, submittedAt: true }
+      }),
+      prisma.internalExamNew.findMany({
+        where: { isActive: true, OR: student.classId ? [{ classId: null }, { classId: student.classId }] : [{ classId: null }] },
+        select: { id: true, title: true, startTime: true, endTime: true,
+          subject: { select: { name: true } }, _count: { select: { questions: true } } },
+        orderBy: { createdAt: 'desc' }
+      }),
+      student.classId ? prisma.internalExam.findMany({
+        where: { classId: student.classId, isActive: true },
+        select: { id: true, title: true, subject: { select: { name: true } } }
+      }) : Promise.resolve([])
+    ]);
+    const attemptByExam = new Map(newAttempts.map(attempt => [attempt.examId, attempt]));
+    const now = new Date();
+    const upcomingExams = [
+      ...newExams.map(exam => {
+        const attempt = attemptByExam.get(exam.id);
+        const status = attempt?.submittedAt ? 'completed'
+          : !exam._count.questions ? 'no_questions'
+          : exam.startTime && exam.startTime > now ? 'scheduled'
+          : exam.endTime && exam.endTime < now ? 'ended'
+          : attempt ? 'in_progress' : 'available';
+        return { id: exam.id, title: exam.title, subject: exam.subject,
+          startTime: exam.startTime, kind: 'new' as const, status };
+      }),
+      ...legacyExams.map(exam => ({ id: exam.id, title: exam.title, subject: exam.subject,
+        kind: 'legacy' as const,
+        status: student.internalResults.some(result => result.examId === exam.id) ? 'completed' : 'available' }))
+    ];
+    const cbtExamsTaken = student.internalResults.length + student.cbtResults.length +
+      newAttempts.filter(attempt => attempt.submittedAt !== null).length;
 
     return NextResponse.json({ 
       success: true, 
@@ -63,9 +88,10 @@ export async function GET(req: Request) {
         student: safeStudent,
         average,
         publishedResultCount: safeStudent.grades.length,
+        cbtExamsTaken,
         upcomingExams
-      } 
-    });
+      }
+    }, { headers: { 'Cache-Control': 'private, no-store, max-age=0' } });
   } catch (error) {
     console.error("Student Dashboard Fetch Error:", error);
     return NextResponse.json({ success: false, error: "Failed to load dashboard data" }, { status: 500 });

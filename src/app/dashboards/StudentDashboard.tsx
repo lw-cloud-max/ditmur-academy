@@ -4,35 +4,40 @@ import { useState, useEffect } from 'react';
 import { BookOpen, GraduationCap, Trophy, MonitorPlay, Loader2, Calendar, Bot, Sparkles, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
-export default function StudentDashboard({ studentId }: { studentId: string }) {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+type DashboardStudent = { id: string; firstName: string; lastName: string; imageUrl: string | null;
+  class: { name: string } | null; grades: unknown[] };
+type DashboardExam = { id: string; title: string; kind: 'new' | 'legacy';
+  status: 'completed' | 'available' | 'in_progress' | 'scheduled' | 'ended' | 'no_questions';
+  subject: { name: string } | null; startTime?: string | null };
+type DashboardData = { student: DashboardStudent; average: string; cbtExamsTaken: number;
+  publishedResultCount: number; upcomingExams: DashboardExam[] };
 
-  // Force normalize the ID on the frontend before sending it to the API
+export default function StudentDashboard({ studentId }: { studentId: string }) {
   const cleanId = studentId ? encodeURIComponent(studentId.toUpperCase().trim()) : '';
+  const [view, setView] = useState<{ id: string; data: DashboardData | null; error?: string } | null>(null);
 
   useEffect(() => {
-    if (!cleanId) {
-      setLoading(false);
-      return;
-    }
-    
-    fetch(`/api/student-dashboard?studentId=${cleanId}`)
-      .then(res => res.json())
-      .then(result => {
-        if (result.success) setData(result.data);
+    if (!cleanId) return;
+    const controller = new AbortController();
+    let current = true;
+    fetch(`/api/student-dashboard?studentId=${cleanId}`, { cache: 'no-store', signal: controller.signal })
+      .then(async res => {
+        const result = await res.json();
+        if (!res.ok || !result.success) throw new Error('Could not load dashboard');
+        if (current) setView({ id: cleanId, data: result.data });
       })
-      .catch(err => console.error(err))
-      .finally(() => setLoading(false));
+      .catch(err => {
+        if (current && err.name !== 'AbortError') setView({ id: cleanId, data: null, error: 'Could not load dashboard. Please refresh and try again.' });
+      });
+    return () => { current = false; controller.abort(); };
   }, [cleanId]);
 
-  if (loading) {
-    return <div className="p-20 flex justify-center"><Loader2 className="w-12 h-12 text-[#0033A0] animate-spin" /></div>;
-  }
+  if (!cleanId) return <div className="p-12 text-center text-slate-500 font-medium">Student profile not found.</div>;
+  if (!view || view.id !== cleanId) return <div className="p-20 flex justify-center"><Loader2 className="w-12 h-12 text-[#0033A0] animate-spin" /></div>;
+  if (view.error) return <div role="alert" className="p-12 text-center text-red-700 font-medium">{view.error}</div>;
+  if (!view.data?.student) return <div className="p-12 text-center text-slate-500 font-medium">Student profile not found.</div>;
 
-  if (!data || !data.student) return <div className="p-12 text-center text-slate-500 font-medium">Student profile not found in database for ID: {studentId}</div>;
-
-  const { student, average, upcomingExams, publishedResultCount } = data;
+  const { student, average, upcomingExams, publishedResultCount, cbtExamsTaken } = view.data;
 
   return (
     <div className="space-y-6 pb-32 max-w-6xl mx-auto animation-fade-in">
@@ -45,7 +50,7 @@ export default function StudentDashboard({ studentId }: { studentId: string }) {
         <div className="relative z-10 flex flex-col md:flex-row items-center gap-6">
           <div className="w-24 h-24 rounded-full border-4 border-white/20 bg-white/10 overflow-hidden relative shrink-0 backdrop-blur-md">
             {student.imageUrl ? (
-              <img src={student.imageUrl} className="w-full h-full object-cover" />
+              <img src={student.imageUrl} alt="" className="w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-white font-black text-2xl">
                 {student.firstName[0]}{student.lastName[0]}
@@ -96,7 +101,7 @@ export default function StudentDashboard({ studentId }: { studentId: string }) {
             </div>
             <div>
               <p className="text-sm font-bold text-slate-500 uppercase">CBT Exams Taken</p>
-              <h3 className="text-3xl font-black text-slate-900">{student.internalResults.length + student.cbtResults.length}</h3>
+              <h3 className="text-3xl font-black text-slate-900">{cbtExamsTaken}</h3>
             </div>
           </div>
         </div>
@@ -127,23 +132,28 @@ export default function StudentDashboard({ studentId }: { studentId: string }) {
               <p className="text-sm">Enjoy your study time! 📚</p>
             </div>
           ) : (
-            upcomingExams.map((exam: any) => {
-              const hasTaken = student.internalResults.some((r: any) => r.examId === exam.id);
-              
+            upcomingExams.map((exam: DashboardExam) => {
+              const isCompleted = exam.status === 'completed';
+              const canStart = exam.status === 'available' || exam.status === 'in_progress';
+              const href = exam.kind === 'new' ? `/my-exams/${encodeURIComponent(exam.id)}/take` : '/cbt';
+              const statusText = exam.status === 'scheduled' ? 'Not started yet'
+                : exam.status === 'ended' ? 'Exam ended'
+                : exam.status === 'no_questions' ? 'No questions available yet' : '';
               return (
-                <div key={exam.id} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div key={`${exam.kind}-${exam.id}`} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                   <div>
                     <h3 className="font-bold text-lg text-slate-900">{exam.title}</h3>
                     <p className="text-sm text-[#0033A0] font-medium">{exam.subject?.name}</p>
+                    {exam.status === 'scheduled' && exam.startTime && <p className="text-xs text-slate-500 mt-1">Starts: {new Date(exam.startTime).toLocaleString()}</p>}
                   </div>
-                  {hasTaken ? (
-                    <span className="px-4 py-2 bg-emerald-50 text-emerald-700 font-bold text-sm rounded-lg flex items-center gap-2">
-                      ✓ Completed
-                    </span>
-                  ) : (
-                    <Link href={`/cbt`} className="px-6 py-2.5 bg-[#0033A0] hover:bg-[#002277] text-white rounded-lg text-sm font-bold shadow-sm transition-colors">
-                      Enter Portal
+                  {isCompleted ? (
+                    <span className="px-4 py-2 bg-emerald-50 text-emerald-700 font-bold text-sm rounded-lg flex items-center gap-2">✓ Completed</span>
+                  ) : canStart ? (
+                    <Link href={href} className="px-6 py-2.5 bg-[#0033A0] hover:bg-[#002277] text-white rounded-lg text-sm font-bold shadow-sm transition-colors">
+                      {exam.status === 'in_progress' ? 'Continue Exam' : exam.kind === 'new' ? 'Start Exam' : 'Enter Portal'}
                     </Link>
+                  ) : (
+                    <span className="px-4 py-2 bg-slate-100 text-slate-600 font-bold text-sm rounded-lg">{statusText}</span>
                   )}
                 </div>
               );

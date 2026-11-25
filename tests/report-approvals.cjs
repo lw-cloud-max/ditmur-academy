@@ -109,7 +109,8 @@ test('student dashboard returns no draft grades or derived average', async () =>
   const prisma = {
     student: { findUnique: async () => ({ id:'STU1',classId:'C1',grades:[{total:92,term:'First Term 2026-2027'}],
       cbtResults:[],internalResults:[] }) },
-    reportRelease: { findMany: async () => [] }, internalExam: { findMany: async () => [] }
+    reportRelease: { findMany: async () => [] }, internalExam: { findMany: async () => [] },
+    internalExamNew: { findMany: async () => [] }, internalExamAttempt: { findMany: async () => [] }
   };
   const out = await load('src/app/api/student-dashboard/route.ts',student,prisma)
     .GET(request('/api/student-dashboard?studentId=STU1'));
