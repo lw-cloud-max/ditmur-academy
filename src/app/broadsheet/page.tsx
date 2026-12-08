@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Search, Save, Download, Loader2, CheckCircle2, ChevronDown, ArrowRight, TableProperties, PenLine, FileSpreadsheet, X } from 'lucide-react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import { finalGrade } from '@/lib/report-display';
 
 const getOrdinalSuffix = (i: number) => {
   if (!i) return '-';
@@ -413,6 +414,12 @@ export default function BroadsheetPage() {
             </div>
           ) : (
             <>
+              {!isReadOnly && <div className="p-4 border-b border-slate-200 no-print">
+                <Link href={`/reportsheet/bulk/${encodeURIComponent(selectedClass)}?term=${encodeURIComponent(selectedTerm)}`}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#0033A0] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#002277]">
+                  <Download className="w-4 h-4" /> View / Download All Reports
+                </Link>
+              </div>}
               {/* Analytics Bar */}
               <div className="p-4 border-b border-slate-200 bg-blue-50/30 flex flex-wrap gap-6 text-sm">
                 <p className="text-slate-600 font-medium">No. of students: <span className="font-bold text-[#0033A0]">{classData.students.length}</span></p>
@@ -584,7 +591,7 @@ export default function BroadsheetPage() {
                 <div>
                   <p className="text-xs font-bold text-blue-200 mb-1">Final Grade</p>
                   <p className="text-xl font-bold">
-                    {selectedStudent.average >= 75 ? 'A' : selectedStudent.average >= 65 ? 'B' : selectedStudent.average >= 55 ? 'C' : 'D'}
+                    {selectedStudent.subjectsTaken ? finalGrade(selectedStudent.average) : 'N/A'}
                   </p>
                 </div>
                 <div>

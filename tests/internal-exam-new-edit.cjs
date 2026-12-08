@@ -58,7 +58,7 @@ test('invalid and foreign questions never write', async () => {
  }
 });
 test('labels rename Swimming for display while retaining storage key', () => {
- const report=fs.readFileSync('src/app/reportsheet/[id]/page.tsx','utf8');
+ const report=fs.readFileSync('src/components/ReportSheet.tsx','utf8');
  const ratings=fs.readFileSync('src/app/classes/[id]/page.tsx','utf8');
  assert.match(report,/>Position<\/th>/); assert.match(report,/skill === 'Swimming' \? 'Aerobics' : skill/);
  assert.match(ratings,/skill === 'Swimming' \? 'Aerobics' : skill/);
