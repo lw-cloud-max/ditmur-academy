@@ -28,27 +28,34 @@ export async function GET(req: Request) {
       const child = await prisma.student.findFirst({ where: { classId, parentId: session.user.id, status: 'ACTIVE' }, select: { id: true } });
       if (!child) return NextResponse.json({ success: false, error: 'Report not available for this family' }, { status: 403 });
     }
-    const release = await prisma.reportRelease.findUnique({ where: { classId_term: { classId, term } }, select: { approvedAt: true } });
+    // Read release status and report contents from one snapshot: a comment
+    // edit withdrawing approval must never leak draft comments to families.
+    return await prisma.$transaction(async tx => {
+    const release = await tx.reportRelease.findUnique({ where: { classId_term: { classId, term } }, select: { approvedAt: true } });
     if (!isStaff && !release?.approvedAt) {
       return NextResponse.json({ success: false, error: 'Results for this class and term are awaiting approval' }, { status: 403 });
     }
+    const canEditComments = role === 'ADMIN' || (role === 'STAFF' && !!await tx.classTeacher.findUnique({
+      where: { classId_staffId: { classId, staffId: session.user.id } }, select: { classId: true }
+    }));
     const studentFilter = { classId, status: 'ACTIVE', ...(role === 'STUDENT' ? { id: session.user.id } : {}),
       ...(role === 'PARENT' ? { parentId: session.user.id } : {}) };
     const [classInfo, allSubjects, students, offeringRows] = await Promise.all([
-      prisma.class.findUnique({ where: { id: classId }, select: { id: true, name: true, level: true, teacherId: true } }),
-      prisma.subject.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
-      prisma.student.findMany({
+      tx.class.findUnique({ where: { id: classId }, select: { id: true, name: true, level: true, teacherId: true } }),
+      tx.subject.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+      tx.student.findMany({
         where: studentFilter,
         select: {
           id: true, firstName: true, lastName: true, otherNames: true, dob: true,
           gender: true, imageUrl: true, classId: true, parentId: true, status: true,
           grades: { where: { term }, include: { subject: true } },
           skillRatings: { where: { term } },
+          reportComments: { where: { term }, select: { teacherComment: true, headComment: true } },
           parent: { select: { id: true, fullName: true, email: true, phone: true } }
         },
         orderBy: { firstName: 'asc' }
       }),
-      prisma.studentSubjectOffering.findMany({
+      tx.studentSubjectOffering.findMany({
         where: { term, student: studentFilter }, select: { studentId: true, subjectId: true }
       })
     ]);
@@ -77,10 +84,11 @@ export async function GET(req: Request) {
     const complete = studentsWithOfferings.length > 0 && studentsWithOfferings.every(student => student.hasExplicitSubjectOfferings);
 
     return NextResponse.json({ success: true, data: {
-      classInfo, subjects, students: studentsWithOfferings, term, approved: !!release?.approvedAt,
+      classInfo, subjects, students: studentsWithOfferings, term, approved: !!release?.approvedAt, canEditComments,
       subjectsConfigured: offeringRows.length > 0, subjectOfferingsComplete: complete,
       studentsWithoutConfiguredOfferings: studentsWithOfferings.filter(student => !student.hasExplicitSubjectOfferings).length
     } }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }, { isolationLevel: 'RepeatableRead' });
   } catch (error) {
     console.error('Fetch class report error:', error instanceof Error ? error.name : 'unknown');
     return NextResponse.json({ success: false, error: 'Could not load class report' }, { status: 500 });

@@ -26,11 +26,14 @@ const getRemark = (total: number) => {
 type Grade = { subjectId: string; total: number | null; ca1: number | null; ca2: number | null; exam: number | null; letter: string | null };
 type Subject = { id: string; name: string };
 type Student = { id: string; firstName: string; lastName: string; imageUrl: string | null;
-  grades: Grade[]; skillRatings: { name: string; rating: number }[] };
-export type ClassReport = { students: Student[]; subjects: Subject[]; classInfo: { name: string } | null };
+  grades: Grade[]; skillRatings: { name: string; rating: number }[];
+  reportComments: { teacherComment: string | null; headComment: string | null }[] };
+export type ClassReport = { students: Student[]; subjects: Subject[]; classInfo: { name: string } | null;
+  approved: boolean; canEditComments: boolean };
 type StudentStats = Student & { totalScore: number; average: number; subjectsTaken: number; subjectScores: Record<string, Grade>; position?: number };
 type ReportData = { student: StudentStats | undefined; classInfo: ClassReport['classInfo']; subjects: Subject[];
-  subjectStats: Record<string, { average: number; positions: Record<string, number> }>; totalStudents: number };
+  subjectStats: Record<string, { average: number; positions: Record<string, number> }>; totalStudents: number;
+  approved: boolean; canEditComments: boolean };
 
 export type AttendanceSummary = { available: boolean; message: string | null; throughDate: string | null;
   schoolDaysOpened: number; presentDays: number; absentDays: number; unmarkedDays: number };
@@ -55,8 +58,9 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
   const attendanceSummaryLoading = !attendanceSummary;
 
   // AI Comment States
-  const [teacherComment, setTeacherComment] = useState<string | null>(null);
-  const [headComment, setHeadComment] = useState<string | null>(null);
+  const [draftComments, setDraftComments] = useState<{ teacher: string | null; head: string | null } | null>(null);
+  const [savingComments, setSavingComments] = useState(false);
+  const [commentMessage, setCommentMessage] = useState('');
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
 
@@ -72,7 +76,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
 
         if ((res && !res.ok) || !result.success) { setReportError(result.error || 'Report unavailable'); return; }
         if (result.success) {
-          const { students, subjects, classInfo } = result.data as ClassReport;
+          const { students, subjects, classInfo, approved, canEditComments } = result.data as ClassReport;
 
           const studentStats = students.map((stu: Student) => {
             let totalScore = 0;
@@ -117,7 +121,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
 
           const targetStudent = studentStats.find((s: StudentStats) => s.id === studentId);
 
-          setData({ student: targetStudent, classInfo, subjects, subjectStats, totalStudents: students.length });
+          setData({ student: targetStudent, classInfo, subjects, subjectStats, totalStudents: students.length, approved, canEditComments });
         }
       } catch { setReportError('Could not load report. Please retry.'); } finally { setLoading(false); }
     };
@@ -157,10 +161,31 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
       });
       const aiData = await res.json();
       if (aiData.success) {
-        setTeacherComment(aiData.data);
+        const saved = data.student.reportComments?.[0];
+        setDraftComments(current => ({ teacher: aiData.data, head: current ? current.head : saved?.headComment ?? null }));
+        setCommentMessage('AI comment is not saved yet.');
       }
     } catch {} finally { setIsGeneratingAI(false); }
   };
+
+  async function saveComments() {
+    if (!data?.student || !data.canEditComments || !classId || !draftComments || savingComments) return;
+    if (!window.confirm('Saving makes this class and term’s reports private until a super admin approves them. Continue?')) return;
+    setSavingComments(true); setCommentMessage('');
+    try {
+      const response = await fetch('/api/report-comments', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ classId, studentId, term, teacherComment: draftComments.teacher, headComment: draftComments.head,
+          expectedTeacherComment: data.student.reportComments?.[0]?.teacherComment ?? null,
+          expectedHeadComment: data.student.reportComments?.[0]?.headComment ?? null }) });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Could not save comments.');
+      setData(current => current?.student ? { ...current, approved: false,
+        student: { ...current.student, reportComments: [{ teacherComment: draftComments.teacher, headComment: draftComments.head }] } } : current);
+      setDraftComments(null);
+      setCommentMessage('Saved. Super-admin approval is required before families can see this class’s reports.');
+    } catch (e) { setCommentMessage(e instanceof Error ? e.message : 'Could not save comments.'); }
+    finally { setSavingComments(false); }
+  }
 
   if (loading) return <div className={bulk ? "bg-white p-8 flex justify-center" : "fixed inset-0 bg-white z-[100] flex flex-col items-center justify-center"}><Loader2 className="w-12 h-12 text-blue-600 animate-spin mb-4" /><p className="text-slate-500 font-medium">Generating Official Report Sheet...</p></div>;
   if (!data || !data.student) return <div role="status" className="p-10 text-center text-amber-900 bg-amber-50 rounded-xl">{reportError || 'Report not available for this account and term.'}</div>;
@@ -168,8 +193,11 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
   const { student, classInfo, subjects, subjectStats, totalStudents } = data;
   const takenSubjects = subjects.filter((sub: Subject) => student.subjectScores[sub.id]);
   const comments = reportComments(student.average, student.subjectsTaken);
-  const shownTeacherComment = teacherComment ?? comments.teacher;
-  const shownHeadComment = headComment ?? comments.head;
+  const savedComments = student.reportComments?.[0];
+  const currentComments = draftComments ?? { teacher: savedComments?.teacherComment ?? null, head: savedComments?.headComment ?? null };
+  const shownTeacherComment = currentComments.teacher ?? comments.teacher;
+  const shownHeadComment = currentComments.head ?? comments.head;
+  const canEditComments = !!data.canEditComments;
 
   const getSkillRating = (skillName: string) => {
     if (!student.skillRatings) return 'N/A';
@@ -197,7 +225,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
         }
       `}} />
 
-      <div className={bulk ? "bulk-report" : "fixed inset-0 z-[100] bg-slate-100 overflow-y-auto pt-6 pb-20 px-4 print-report-shell"}>
+      <div data-unsaved-report={draftComments || savingComments ? 'true' : undefined} className={bulk ? "bulk-report" : "fixed inset-0 z-[100] bg-slate-100 overflow-y-auto pt-6 pb-20 px-4 print-report-shell"}>
 
         {!bulk && <div className="max-w-5xl mx-auto flex justify-between items-center mb-6 no-print">
           {!isReadOnly && (
@@ -206,7 +234,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
             </Link>
           )}
           {isReadOnly && <div></div>}
-          <button onClick={() => window.print()} className="flex items-center gap-2 bg-[#0033A0] text-white px-6 py-2 rounded-lg hover:bg-[#002277] shadow-sm font-bold">
+          <button disabled={!!draftComments || savingComments} onClick={() => window.print()} className="disabled:opacity-50 flex items-center gap-2 bg-[#0033A0] text-white px-6 py-2 rounded-lg hover:bg-[#002277] shadow-sm font-bold">
             <Printer className="w-4 h-4" /> Print Reportsheet
           </button>
         </div>}
@@ -336,15 +364,19 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
           </div>
 
           <div className="space-y-4 text-sm relative">
-            {!isReadOnly && !bulk && student.subjectsTaken > 0 && (
+            {canEditComments && !bulk && student.subjectsTaken > 0 && (
               <div className="flex items-center gap-4 no-print mb-2">
                 <button onClick={handleGenerateComment} disabled={isGeneratingAI} className="flex items-center gap-1.5 bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-100 transition-colors">
                   {isGeneratingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin"/> : <Sparkles className="w-3.5 h-3.5"/>} Auto-Generate AI Comment
                 </button>
               </div>
             )}
-            <p className="flex items-center"><span className="font-bold text-slate-800 mr-2 whitespace-nowrap">Class Teacher&apos;s Comment:</span> <input disabled={isReadOnly} value={shownTeacherComment} onChange={e => setTeacherComment(e.target.value)} className="print:hidden italic text-slate-600 border-b border-slate-300 min-w-0 outline-none bg-transparent w-full disabled:bg-transparent" /><span className="hidden print:inline italic text-slate-600 whitespace-normal">{shownTeacherComment}</span></p>
-            <p className="flex items-center"><span className="font-bold text-slate-800 mr-2 whitespace-nowrap">Head Teacher&apos;s Comment:</span> <input disabled={isReadOnly} value={shownHeadComment} onChange={e => setHeadComment(e.target.value)} className="print:hidden italic text-slate-600 border-b border-slate-300 min-w-0 outline-none bg-transparent w-full disabled:bg-transparent" /><span className="hidden print:inline italic text-slate-600 whitespace-normal">{shownHeadComment}</span></p>
+            <p className="flex items-center"><span className="font-bold text-slate-800 mr-2 whitespace-nowrap">Class Teacher&apos;s Comment:</span> <input disabled={!canEditComments || savingComments} maxLength={500} value={shownTeacherComment} onChange={e => { setDraftComments({ ...currentComments, teacher: e.target.value }); setCommentMessage('Unsaved changes.'); }} className="print:hidden italic text-slate-600 border-b border-slate-300 min-w-0 outline-none bg-transparent w-full disabled:bg-transparent" /><span className="hidden print:inline italic text-slate-600 whitespace-normal">{shownTeacherComment}</span></p>
+            <p className="flex items-center"><span className="font-bold text-slate-800 mr-2 whitespace-nowrap">Head Teacher&apos;s Comment:</span> <input disabled={!canEditComments || savingComments} maxLength={500} value={shownHeadComment} onChange={e => { setDraftComments({ ...currentComments, head: e.target.value }); setCommentMessage('Unsaved changes.'); }} className="print:hidden italic text-slate-600 border-b border-slate-300 min-w-0 outline-none bg-transparent w-full disabled:bg-transparent" /><span className="hidden print:inline italic text-slate-600 whitespace-normal">{shownHeadComment}</span></p>
+            {canEditComments && <div className="no-print space-y-1">
+              <button type="button" onClick={saveComments} disabled={!draftComments || savingComments} className="rounded-lg bg-blue-800 text-white px-4 py-2 font-bold disabled:opacity-50">{savingComments ? 'Saving…' : 'Save Comments'}</button>
+              {commentMessage && <p role="status" className="text-sm text-slate-700">{commentMessage}</p>}
+            </div>}
             <p className="mt-6"><span className="font-bold text-slate-800">Resumption Date:</span> {reportResumptionDate(term)}</p>
           </div>
 

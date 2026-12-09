@@ -4,6 +4,10 @@ const fs = require('node:fs');
 const ts = require('typescript');
 
 function load(file, session, prisma) {
+  if (file === 'src/app/api/broadsheet/class/route.ts') {
+    prisma.classTeacher ||= { findUnique: async () => null };
+    prisma.$transaction ||= async callback => callback(prisma);
+  }
   const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
   }).outputText;

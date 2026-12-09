@@ -56,6 +56,7 @@ model Student {
   subjectOfferings StudentSubjectOffering[]
   invoices         Invoice[]
   skillRatings     SkillRating[]
+  reportComments   ReportComment[]
   cbtResults       CBTResult[] 
   internalResults  InternalResult[] 
   conversations    Conversation[]
@@ -197,6 +198,19 @@ model Grade {
 // Per-student, per-term record of the subjects the pupil is enrolled to take.
 // It is intentionally separate from Grade so a missing score is not mistaken
 // for a subject the student does not offer.
+// Optional per-student overrides; null uses the automatic grade-based comment.
+model ReportComment {
+  id             String   @id @default(cuid())
+  studentId      String
+  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  term           String
+  teacherComment String?
+  headComment    String?
+  updatedAt      DateTime @updatedAt
+
+  @@unique([studentId, term])
+}
+
 model StudentSubjectOffering {
   id        String   @id @default(cuid())
   studentId String

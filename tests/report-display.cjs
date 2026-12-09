@@ -42,6 +42,6 @@ test('default comments match overall grades and do not claim an ungraded student
  assert.match(reportComments(NaN,1).head,/not available/i);
  const src=fs.readFileSync('src/components/ReportSheet.tsx','utf8');
  assert.match(src,/reportComments\(student.average, student.subjectsTaken\)/);
- assert.match(src,/teacherComment \?\? comments.teacher/); assert.match(src,/headComment \?\? comments.head/);
+ assert.match(src,/currentComments.teacher \?\? comments.teacher/); assert.match(src,/currentComments.head \?\? comments.head/);
  assert.match(src,/print:inline/); assert.match(src,/student.subjectsTaken \? finalGrade\(student.average\) : 'N\/A'/);
 });

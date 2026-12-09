@@ -7,6 +7,8 @@ const source = fs.readFileSync(new URL('../src/app/api/broadsheet/class/route.ts
 const javascript = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
 const next = { NextResponse: { json: (body, init) => Response.json(body, init) } };
 function loadRoute(session, prisma) {
+  prisma.classTeacher = { findUnique: async () => null };
+  prisma.$transaction = async callback => callback(prisma);
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', javascript)(key => {
     if (key === 'next/server') return next;
