@@ -40,6 +40,15 @@ export async function GET(req: Request) {
     }));
     const studentFilter = { classId, status: 'ACTIVE', ...(role === 'STUDENT' ? { id: session.user.id } : {}),
       ...(role === 'PARENT' ? { parentId: session.user.id } : {}) };
+    // Family responses contain only linked students. Compute class aggregates
+    // privately inside the same approved snapshot so their report matches the
+    // staff report, without returning classmates or their individual scores.
+    const [classScores, classOfferings] = isStaff ? [[], []] : await Promise.all([
+      tx.student.findMany({ where: { classId, status: 'ACTIVE' }, orderBy: { firstName: 'asc' },
+        select: { id: true, grades: { where: { term }, select: { subjectId: true, total: true } } } }),
+      tx.studentSubjectOffering.findMany({ where: { term, student: { classId, status: 'ACTIVE' } },
+        select: { studentId: true, subjectId: true } })
+    ]);
     const [classInfo, allSubjects, students, offeringRows] = await Promise.all([
       tx.class.findUnique({ where: { id: classId }, select: { id: true, name: true, level: true, teacherId: true } }),
       tx.subject.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
@@ -60,6 +69,7 @@ export async function GET(req: Request) {
       })
     ]);
     if (!classInfo) return NextResponse.json({ success: false, error: 'Class not found' }, { status: 404 });
+    if (!isStaff && students.length === 0) return NextResponse.json({ success: false, error: 'Report not available for this account and class' }, { status: 403 });
 
     const explicitByStudent = new Map<string, Set<string>>();
     for (const row of offeringRows) {
@@ -82,9 +92,33 @@ export async function GET(req: Request) {
     const visibleSubjectIds = new Set(studentsWithOfferings.flatMap(student => student.offeredSubjectIds));
     const subjects = allSubjects.filter(subject => visibleSubjectIds.has(subject.id));
     const complete = studentsWithOfferings.length > 0 && studentsWithOfferings.every(student => student.hasExplicitSubjectOfferings);
+    let reportStatistics: { totalStudents: number; subjectStats: Record<string, { average: number; positions: Record<string, number> }> } | undefined;
+    if (!isStaff) {
+      const allowedByStudent = new Map<string, Set<string>>();
+      for (const row of classOfferings) {
+        if (!allowedByStudent.has(row.studentId)) allowedByStudent.set(row.studentId, new Set());
+        allowedByStudent.get(row.studentId)!.add(row.subjectId);
+      }
+      const ranked = classScores.map(row => {
+        const allowed = allowedByStudent.get(row.id);
+        const grades = allowed?.size ? row.grades.filter(grade => allowed.has(grade.subjectId)) : row.grades;
+        return { id: row.id, grades, average: grades.length ? grades.reduce((sum, g) => sum + (g.total || 0), 0) / grades.length : 0 };
+      }).sort((a, b) => b.average - a.average);
+      const visibleStudentIds = new Set(studentsWithOfferings.map(row => row.id));
+      const subjectStats: Record<string, { average: number; positions: Record<string, number> }> = Object.create(null);
+      for (const subjectId of visibleSubjectIds) {
+        const scores = ranked.flatMap(row => row.grades.filter(g => g.subjectId === subjectId).map(g => ({ id: row.id, total: g.total || 0 })));
+        scores.sort((a, b) => b.total - a.total);
+        const positions: Record<string, number> = Object.create(null);
+        scores.forEach((score, i) => { if (visibleStudentIds.has(score.id)) positions[score.id] = i + 1; });
+        subjectStats[subjectId] = { average: scores.length ? scores.reduce((sum, score) => sum + score.total, 0) / scores.length : 0, positions };
+      }
+      reportStatistics = { totalStudents: ranked.length, subjectStats };
+    }
 
     return NextResponse.json({ success: true, data: {
       classInfo, subjects, students: studentsWithOfferings, term, approved: !!release?.approvedAt, canEditComments,
+      ...(reportStatistics ? { reportStatistics } : {}),
       subjectsConfigured: offeringRows.length > 0, subjectOfferingsComplete: complete,
       studentsWithoutConfiguredOfferings: studentsWithOfferings.filter(student => !student.hasExplicitSubjectOfferings).length
     } }, { headers: { 'Cache-Control': 'private, no-store' } });

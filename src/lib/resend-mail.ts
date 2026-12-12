@@ -13,6 +13,7 @@ export type ResendEmail = {
   subject: string;
   text: string;
   reply_to?: string;
+  attachments?: { filename: string; content: string }[];
 };
 
 export type ResendSendResult = {
@@ -52,13 +53,19 @@ async function sendRequest(path: string, payload: unknown, idempotencyKey?: stri
       signal: AbortSignal.timeout(20_000)
     });
     const data = await response.json().catch(() => null) as { id?: unknown; data?: unknown[]; message?: unknown } | null;
-    if (!response.ok) return {
-      success: false,
-      status: response.status >= 500 ? 'UNKNOWN' : 'FAILED',
-      error: response.status >= 500
-        ? 'Resend’s response was uncertain. Check the Resend email logs before retrying.'
-        : `Resend rejected the request (HTTP ${response.status}). Check the sender/domain configuration.`
-    };
+    if (!response.ok) {
+      // A conflict for an idempotency key can mean an earlier request is still
+      // processing or used the same key. Treat it as uncertain, never invite
+      // an immediate retry that might deliver the same report twice.
+      const uncertain = response.status >= 500 || (response.status === 409 && !!idempotencyKey);
+      return {
+        success: false,
+        status: uncertain ? 'UNKNOWN' : 'FAILED',
+        error: uncertain
+          ? 'Resend’s response was uncertain. Check the Resend email logs before retrying.'
+          : `Resend rejected the request (HTTP ${response.status}). Check the sender/domain configuration.`
+      };
+    }
     if (path === '/emails/batch') {
       const ids = Array.isArray(data?.data) ? data.data.filter((item): item is { id: string } => !!item && typeof item === 'object' && typeof (item as {id?: unknown}).id === 'string') : [];
       if (!ids.length) return { success: false, status: 'UNKNOWN', error: 'Resend returned no batch IDs. Check the Resend logs before retrying.' };

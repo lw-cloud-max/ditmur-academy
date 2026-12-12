@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { Loader2, Printer, ArrowLeft, Sparkles } from 'lucide-react';
 import Link from 'next/link';
+import ReportActions from '@/components/ReportActions';
 import { attendanceSessions, reportResumptionDate, finalGrade, reportComments } from '@/lib/report-display';
 
 const getOrdinalSuffix = (i: number) => {
@@ -29,7 +30,8 @@ type Student = { id: string; firstName: string; lastName: string; imageUrl: stri
   grades: Grade[]; skillRatings: { name: string; rating: number }[];
   reportComments: { teacherComment: string | null; headComment: string | null }[] };
 export type ClassReport = { students: Student[]; subjects: Subject[]; classInfo: { name: string } | null;
-  approved: boolean; canEditComments: boolean };
+  approved: boolean; canEditComments: boolean;
+  reportStatistics?: { totalStudents: number; subjectStats: Record<string, { average: number; positions: Record<string, number> }> } };
 type StudentStats = Student & { totalScore: number; average: number; subjectsTaken: number; subjectScores: Record<string, Grade>; position?: number };
 type ReportData = { student: StudentStats | undefined; classInfo: ClassReport['classInfo']; subjects: Subject[];
   subjectStats: Record<string, { average: number; positions: Record<string, number> }>; totalStudents: number;
@@ -76,7 +78,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
 
         if ((res && !res.ok) || !result.success) { setReportError(result.error || 'Report unavailable'); return; }
         if (result.success) {
-          const { students, subjects, classInfo, approved, canEditComments } = result.data as ClassReport;
+          const { students, subjects, classInfo, approved, canEditComments, reportStatistics } = result.data as ClassReport;
 
           const studentStats = students.map((stu: Student) => {
             let totalScore = 0;
@@ -121,7 +123,8 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
 
           const targetStudent = studentStats.find((s: StudentStats) => s.id === studentId);
 
-          setData({ student: targetStudent, classInfo, subjects, subjectStats, totalStudents: students.length, approved, canEditComments });
+          setData({ student: targetStudent, classInfo, subjects, subjectStats: reportStatistics?.subjectStats ?? subjectStats,
+            totalStudents: reportStatistics?.totalStudents ?? students.length, approved, canEditComments });
         }
       } catch { setReportError('Could not load report. Please retry.'); } finally { setLoading(false); }
     };
@@ -220,6 +223,41 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
           .bulk-report { break-after: page; }
           .bulk-report:last-child { break-after: auto; }
           .print-container { box-shadow: none !important; border: none !important; margin: 0 !important; max-width: 100% !important; padding: 0 !important; }
+          /* Compact only the printed report; keep screen layout unchanged. */
+          .report-print-header { padding-bottom: 8px !important; margin-bottom: 10px !important; }
+          .report-print-brand { flex-direction: row !important; gap: 12px !important; margin-bottom: 0 !important; }
+          .report-print-logo { width: 56px !important; height: 56px !important; }
+          .report-print-brand h1 { font-size: 20px !important; line-height: 1.1 !important; }
+          .report-print-brand p { font-size: 9px !important; line-height: 1.3 !important; margin-top: 1px !important; }
+          .report-print-title { font-size: 14px !important; line-height: 1.2 !important; margin-top: 4px !important; }
+          .report-print-term { font-size: 10px !important; }
+          .report-print-meta { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 8px !important; margin-bottom: 10px !important; padding: 8px !important; font-size: 9px !important; line-height: 1.25 !important; }
+          .report-print-meta > div > * { margin-block-start: 3px !important; margin-block-end: 0 !important; }
+          .report-print-meta > div > :first-child { margin-block-start: 0 !important; }
+          .report-student-photo { width: 56px !important; height: 56px !important; }
+          .report-print-tables { display: flex !important; flex-direction: row !important; align-items: flex-start !important;
+            gap: 10px !important; margin-bottom: 10px !important; }
+          .report-print-subjects { flex: 2 1 0 !important; min-width: 0 !important; overflow: visible !important; }
+          .report-print-skills { flex: 1 1 0 !important; min-width: 0 !important; gap: 8px !important; }
+          .report-print-tables table { width: 100% !important; font-size: 8px !important; line-height: 1.15 !important; }
+          .report-print-tables th, .report-print-tables td { padding: 3px 2px !important; overflow-wrap: anywhere; }
+          .report-print-tables th span { font-size: 7px !important; }
+          .report-print-tables tr { break-inside: avoid; }
+          .report-print-subjects table { table-layout: fixed !important; }
+          .report-print-subjects th:nth-child(1) { width: 20% !important; }
+          .report-print-subjects th:nth-child(2), .report-print-subjects th:nth-child(3) { width: 7% !important; }
+          .report-print-subjects th:nth-child(4) { width: 8% !important; }
+          .report-print-subjects th:nth-child(5), .report-print-subjects th:nth-child(6) { width: 7% !important; }
+          .report-print-subjects th:nth-child(7) { width: 11% !important; }
+          .report-print-subjects th:nth-child(8) { width: 10% !important; }
+          .report-print-subjects th:nth-child(9) { width: 23% !important; }
+          .report-print-skills table { break-inside: avoid; }
+          .report-print-ratings { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 8px !important; margin-bottom: 10px !important; font-size: 9px !important; line-height: 1.2 !important; }
+          .report-print-ratings > div { padding: 6px !important; }
+          .report-print-comments { font-size: 10px !important; line-height: 1.35 !important; }
+          .report-print-comments > p { margin-block-start: 5px !important; margin-block-end: 0 !important; }
           @page { margin: 1cm; }
           input { border: none !important; outline: none !important; background: transparent !important; }
         }
@@ -234,16 +272,19 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
             </Link>
           )}
           {isReadOnly && <div></div>}
-          <button disabled={!!draftComments || savingComments} onClick={() => window.print()} className="disabled:opacity-50 flex items-center gap-2 bg-[#0033A0] text-white px-6 py-2 rounded-lg hover:bg-[#002277] shadow-sm font-bold">
-            <Printer className="w-4 h-4" /> Print Reportsheet
-          </button>
+          <div className="flex flex-wrap justify-end gap-3 items-start">
+            <button disabled={!!draftComments || savingComments} onClick={() => window.print()} className="disabled:opacity-50 flex items-center gap-2 bg-[#0033A0] text-white px-6 py-2 rounded-lg hover:bg-[#002277] shadow-sm font-bold">
+              <Printer className="w-4 h-4" /> Print Reportsheet
+            </button>
+            <ReportActions studentId={studentId} classId={classId} term={term} canSend={canEditComments} disabled={!!draftComments || savingComments} />
+          </div>
         </div>}
 
         <div className="max-w-5xl mx-auto bg-white p-8 md:p-12 border border-slate-200 shadow-lg rounded-xl print-container">
 
-          <div className="flex flex-col items-center justify-center border-b-2 border-[#0033A0] pb-6 mb-6">
-            <div className="flex flex-col md:flex-row items-center justify-center gap-6 mb-3">
-              <div className="w-24 h-24 flex items-center justify-center shrink-0">
+          <div className="report-print-header flex flex-col items-center justify-center border-b-2 border-[#0033A0] pb-6 mb-6">
+            <div className="report-print-brand flex flex-col md:flex-row items-center justify-center gap-6 mb-3">
+              <div className="report-print-logo w-24 h-24 flex items-center justify-center shrink-0">
                 <img src="/logo.jpg" alt="Ditmur Academy Logo" className="w-full h-full object-contain mix-blend-multiply" />
               </div>
               <div className="text-center md:text-left">
@@ -252,15 +293,15 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
                 <p className="text-sm font-medium text-slate-700">08038164705</p>
               </div>
             </div>
-            <h2 className="text-xl font-bold text-slate-900 uppercase mt-4 text-center">Academic Report Sheet</h2>
-            <p className="text-sm font-bold text-slate-600 uppercase text-center">{term}</p>
+            <h2 className="report-print-title text-xl font-bold text-slate-900 uppercase mt-4 text-center">Academic Report Sheet</h2>
+            <p className="report-print-term text-sm font-bold text-slate-600 uppercase text-center">{term}</p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 text-sm border border-slate-200 p-4 rounded-lg bg-slate-50">
+          <div className="report-print-meta grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 text-sm border border-slate-200 p-4 rounded-lg bg-slate-50">
             <div className="space-y-2">
               {student.imageUrl && !photoFailed ? (
-                <img src={student.imageUrl} alt={`Photo of ${student.firstName} ${student.lastName}`} onError={() => setPhotoFailed(true)} className="w-24 h-24 object-cover border border-slate-300 rounded" />
-              ) : <div className="w-24 h-24 flex items-center justify-center border border-slate-300 rounded text-xs text-slate-500">No photo</div>}
+                <img src={student.imageUrl} alt={`Photo of ${student.firstName} ${student.lastName}`} onError={() => setPhotoFailed(true)} className="report-student-photo w-24 h-24 object-cover border border-slate-300 rounded" />
+              ) : <div className="report-student-photo w-24 h-24 flex items-center justify-center border border-slate-300 rounded text-xs text-slate-500">No photo</div>}
               <p><span className="font-bold text-slate-700 uppercase">Name:</span> <span className="font-bold text-slate-900">{student.firstName} {student.lastName}</span></p>
               <p><span className="font-bold text-slate-700 uppercase">Class:</span> <span className="font-bold text-slate-900">{classInfo?.name}</span></p>
               <p><span className="font-bold text-slate-700 uppercase">Student ID:</span> <span className="font-bold text-slate-900">{student.id}</span></p>
@@ -281,8 +322,8 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
             </div>
           </div>
 
-          <div className="flex flex-col lg:flex-row gap-6 mb-8">
-            <div className="flex-[2] overflow-x-auto">
+          <div className="report-print-tables flex flex-col lg:flex-row gap-6 mb-8">
+            <div className="report-print-subjects flex-[2] overflow-x-auto">
               <table className="w-full text-left border-collapse border border-slate-300 text-xs">
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-300">
@@ -320,7 +361,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
               </table>
             </div>
 
-            <div className="flex-[1] flex flex-col gap-6">
+            <div className="report-print-skills flex-[1] flex flex-col gap-6">
               <table className="w-full text-left border-collapse border border-slate-300 text-xs">
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-300">
@@ -350,7 +391,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-xs font-bold text-slate-700 mb-6">
+          <div className="report-print-ratings grid grid-cols-1 md:grid-cols-2 gap-8 text-xs font-bold text-slate-700 mb-6">
             <div className="space-y-1 border border-slate-200 p-3 rounded bg-slate-50">
               <p>COGNITIVE RATING:</p>
               <p className="font-medium text-slate-600">A = 75-100, B = 65-74, C = 55-64, D = 45-54, E = 40-44, F = 0-39</p>
@@ -363,7 +404,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
             </div>
           </div>
 
-          <div className="space-y-4 text-sm relative">
+          <div className="report-print-comments space-y-4 text-sm relative">
             {canEditComments && !bulk && student.subjectsTaken > 0 && (
               <div className="flex items-center gap-4 no-print mb-2">
                 <button onClick={handleGenerateComment} disabled={isGeneratingAI} className="flex items-center gap-1.5 bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-100 transition-colors">

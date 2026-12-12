@@ -54,15 +54,15 @@ test('even after approval, students and parents receive only their own reports',
   const whereList = [];
   const prisma = {
     student: { findUnique: async () => ({ classId: 'C1' }), findFirst: async () => ({ id: 'STU1' }),
-      findMany: async ({ where }) => { whereList.push(where); return []; } },
+      findMany: async ({ where }) => { whereList.push(where); return [{ id:'STU1', firstName:'Ada', grades:[], skillRatings:[], reportComments:[] }]; } },
     class: { findUnique: async () => ({ id:'C1',name:'JSS 1' }) }, subject: { findMany: async () => [] },
     studentSubjectOffering: { findMany: async () => [] },
     reportRelease: { findUnique: async () => ({ approvedAt: new Date() }) }
   };
   assert.equal((await load(classRoute,student,prisma).GET(request('/api/broadsheet/class?classId=C1'))).status,200);
   assert.equal((await load(classRoute,parent,prisma).GET(request('/api/broadsheet/class?classId=C1'))).status,200);
-  assert.equal(whereList[0].id,'STU1');
-  assert.equal(whereList[1].parentId,'parent-1');
+  assert.equal(whereList.filter(where => where.id === 'STU1').length,1);
+  assert.equal(whereList.filter(where => where.parentId === 'parent-1').length,1);
 });
 
 test('teacher sees draft, but families cannot GET raw grades endpoint', async () => {
