@@ -12,6 +12,7 @@ function load(path, session, prisma) {
     'next/server': { NextResponse: { json: (data, init) => Response.json(data, init) } },
     '@/auth': { auth: async () => session },
     '@/lib/prisma': { prisma },
+    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null },
     '@/lib/permissions': null,
     '@/lib/passwords': null,
     crypto: require('node:crypto')

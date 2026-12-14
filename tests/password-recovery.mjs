@@ -53,6 +53,7 @@ function forgotRoute(lookup, allow = () => true) {
   return load('src/app/api/forgot-password/route.ts', {
     'next/server': nextServer,
     '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: lookup },
+    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null },
     '@/lib/normalize-email': normalize,
     '@/lib/password-reset-rate-limit': { allowPasswordResetRequest: allow },
     '@/lib/password-reset-token': tokenLib,
@@ -241,7 +242,8 @@ test('Google sign-in accepts only a verified Google email with one local staff o
     'next-auth/providers/google': options => ({ id: 'google', ...options }),
     '@/lib/prisma': { prisma: {} },
     '@/lib/passwords': { checkPassword: async () => ({ valid: false, upgrade: false }), hashPassword: async value => value, isKnownDemoPassword: () => false },
-    '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async email => email.toLowerCase() === 'staff@example.com' ? localAccount : null }
+    '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async email => email.toLowerCase() === 'staff@example.com' ? localAccount : null },
+    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null }
   });
   assert.equal(typeof authModule.auth, 'function');
   assert.ok(config.providers.some(provider => provider.id === 'google'));
@@ -264,9 +266,10 @@ test('Google provider is absent until both private credentials are configured', 
     'next-auth/providers/google': options => ({ id: 'google', ...options }),
     '@/lib/prisma': { prisma: {} },
     '@/lib/passwords': { checkPassword: async () => ({ valid: false, upgrade: false }), hashPassword: async value => value, isKnownDemoPassword: () => false },
-    '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async () => null }
+    '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async () => null },
+    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null }
   });
-  assert.deepEqual(config.providers.map(provider => provider.id), ['credentials']);
+  assert.deepEqual(config.providers.map(provider => provider.id), ['credentials', 'parent-code']);
 }));
 
 test('login and proxy expose recovery only for staff/parents and preserve Student ID login', () => {

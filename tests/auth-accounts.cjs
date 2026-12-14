@@ -28,6 +28,7 @@ function authHandler(prisma) {
     'next-auth/providers/credentials': config => config,
     'next-auth/providers/google': config => ({ id: 'google', ...config }),
     '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async () => { throw Error('Unexpected Google account lookup'); } },
+    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null },
     '@/lib/prisma': { prisma }, '@/lib/passwords': passwords
   });
   return options.providers[0].authorize;
