@@ -4,6 +4,7 @@ import GoogleProvider from 'next-auth/providers/google';
 import { prisma } from '@/lib/prisma';
 import { checkPassword, hashPassword, isKnownDemoPassword } from '@/lib/passwords';
 import { findUniqueStaffOrParentByEmail } from '@/lib/email-account-lookup';
+import { consumeParentSigninCode } from '@/lib/parent-signin-code';
 
 const googleClientId = process.env.AUTH_GOOGLE_ID?.trim();
 const googleClientSecret = process.env.AUTH_GOOGLE_SECRET?.trim();
@@ -89,6 +90,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           role: 'PARENT', mustChangePassword: upgrade || parent.mustChangePassword, sessionVersion: parent.sessionVersion };
       }
       return null;
+    }
+  }), CredentialsProvider({
+    // Email-one-time-code sign-in for Parent accounts. The code is verified and
+    // consumed in the database, so it works on any device without Google and
+    // without a locally set password.
+    id: 'parent-code',
+    name: 'Parent sign-in code',
+    credentials: {
+      email: { label: 'Email', type: 'email' },
+      code: { label: 'Sign-in code', type: 'text' }
+    },
+    async authorize(credentials) {
+      if (typeof credentials?.email !== 'string' || typeof credentials?.code !== 'string') return null;
+      return consumeParentSigninCode(credentials.email, credentials.code);
     }
   }), ...(googleProvider ? [googleProvider] : [])],
   callbacks: {

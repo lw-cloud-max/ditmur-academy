@@ -83,6 +83,7 @@ model Parent {
   email             String?
   phone             String
   students          Student[]
+  signinCodes       ParentSigninCode[]
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 }
@@ -770,4 +771,18 @@ model ReportRelease {
   updatedAt  DateTime  @updatedAt
 
   @@unique([classId, term])
+}
+
+model ParentSigninCode {
+  id         String    @id @default(cuid())
+  parent     Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  parentId   String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([parentId])
+  @@index([codeHash])
 }

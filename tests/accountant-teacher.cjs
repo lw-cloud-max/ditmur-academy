@@ -41,6 +41,7 @@ test('accountant-teacher logs in as staff for existing teaching endpoints', asyn
   }, 'next-auth/providers/credentials': config => config,
   'next-auth/providers/google': config => ({ id: 'google', ...config }),
   '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async () => { throw Error('Unexpected Google account lookup'); } },
+    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null },
   '@/lib/prisma': { prisma }, '@/lib/passwords': passwords });
   const user = await opts.providers[0].authorize({ username: 'grace@example.com', password: 'unique-accountant-teacher-pass', roleType: 'STAFF' });
   assert.equal(user.role, 'STAFF');

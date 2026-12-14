@@ -17,6 +17,10 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
   const [showPassword, setShowPassword] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [parentCodeMode, setParentCodeMode] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [codeSending, setCodeSending] = useState(false);
+  const [codeNotice, setCodeNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -46,6 +50,43 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
     const formData = new FormData(e.currentTarget);
     const username = formData.get('username') as string;
     const password = formData.get('password') as string;
+
+    if (roleType === 'PARENT' && parentCodeMode) {
+      const email = username.trim();
+      if (!codeSent) {
+        setCodeSending(true); setError(''); setCodeNotice('');
+        try {
+          const response = await fetch('/api/parent-signin-code', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email })
+          });
+          const result = await response.json();
+          if (!response.ok || !result.success) throw new Error(result.error || 'Could not request a sign-in code right now.');
+          setCodeSent(true);
+          setCodeNotice(result.message || 'If that email is registered to a parent account, a six-digit sign-in code is on its way.');
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : 'Could not request a sign-in code right now.');
+        } finally {
+          setCodeSending(false);
+        }
+        return;
+      }
+      const code = (formData.get('code') as string | null)?.trim() || '';
+      setLoading(true); setError('');
+      try {
+        const res = await signIn('parent-code', { email, code, redirect: false });
+        if (res?.error) {
+          setError('That code is invalid, expired or already used. Request a new code if needed.');
+          setLoading(false);
+        } else {
+          router.push('/dashboard');
+          router.refresh();
+        }
+      } catch {
+        setError('An error occurred. Please try again.');
+        setLoading(false);
+      }
+      return;
+    }
 
     try {
       const res = await signIn('credentials', {
@@ -139,7 +180,7 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
             <div role="group" aria-label="Choose account type" className="flex w-full bg-slate-100 rounded-2xl p-1.5 relative shadow-inner border border-slate-200/50">
               <button 
                 type="button"
-                onClick={() => { setRoleType('STAFF'); setError(''); }}
+                onClick={() => { setRoleType('STAFF'); setError(''); setParentCodeMode(false); setCodeSent(false); setCodeNotice(''); }}
                 aria-pressed={roleType === 'STAFF'}
                 className={`flex-1 min-h-12 py-3 text-xs sm:text-sm font-black uppercase tracking-wide rounded-xl transition-all z-10 flex justify-center items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0033A0] ${roleType === 'STAFF' ? 'bg-white text-[#2f88ff] shadow-md border border-slate-200/50' : 'text-slate-600 hover:text-slate-900'}`}
               >
@@ -147,7 +188,7 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
               </button>
               <button 
                 type="button"
-                onClick={() => { setRoleType('STUDENT'); setError(''); }}
+                onClick={() => { setRoleType('STUDENT'); setError(''); setParentCodeMode(false); setCodeSent(false); setCodeNotice(''); }}
                 aria-pressed={roleType === 'STUDENT'}
                 className={`flex-1 min-h-12 py-3 text-xs sm:text-sm font-black uppercase tracking-wide rounded-xl transition-all z-10 flex justify-center items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0033A0] ${roleType === 'STUDENT' ? 'bg-white text-[#2f88ff] shadow-md border border-slate-200/50' : 'text-slate-600 hover:text-slate-900'}`}
               >
@@ -155,7 +196,7 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
               </button>
               <button 
                 type="button"
-                onClick={() => { setRoleType('PARENT'); setError(''); }}
+                onClick={() => { setRoleType('PARENT'); setError(''); setParentCodeMode(false); setCodeSent(false); setCodeNotice(''); }}
                 aria-pressed={roleType === 'PARENT'}
                 className={`flex-1 min-h-12 py-3 text-xs sm:text-sm font-black uppercase tracking-wide rounded-xl transition-all z-10 flex justify-center items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0033A0] ${roleType === 'PARENT' ? 'bg-white text-[#2f88ff] shadow-md border border-slate-200/50' : 'text-slate-600 hover:text-slate-900'}`}
               >
@@ -169,6 +210,25 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
               <div id="login-error" role="alert" className="bg-red-50 text-red-600 p-4 rounded-xl text-sm flex items-start gap-3 border border-red-100/50 animation-fade-in">
                 <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
                 <span className="font-bold">{error}</span>
+              </div>
+            )}
+
+            {roleType === 'PARENT' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                <span className="font-semibold text-slate-700">{parentCodeMode ? 'We will email a one-time 6-digit code to your registered address.' : 'Prefer not to use a password on this device?'}</span>
+                <button
+                  type="button"
+                  onClick={() => { setParentCodeMode(value => !value); setCodeSent(false); setCodeNotice(''); setError(''); }}
+                  className="font-bold text-[#0033A0] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0033A0]"
+                >
+                  {parentCodeMode ? 'Use password instead' : 'Email me a code instead'}
+                </button>
+              </div>
+            )}
+            {codeNotice && (
+              <div role="status" className="bg-emerald-50 text-emerald-800 p-4 rounded-xl text-sm flex items-start gap-3 border border-emerald-100/60 animation-fade-in">
+                <ShieldCheck className="w-5 h-5 flex-shrink-0 mt-0.5" />
+                <span className="font-bold">{codeNotice}</span>
               </div>
             )}
 
@@ -201,6 +261,7 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
               </div>
             </div>
 
+            {!(roleType === 'PARENT' && parentCodeMode) && (
             <div>
               <div className="flex flex-wrap justify-between items-baseline gap-x-2 gap-y-1 mb-2 pl-1 pr-1">
                 <label htmlFor="login-password" className="block text-sm font-bold uppercase tracking-wide text-slate-700">Password</label>
@@ -238,10 +299,37 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
                 </button>
               </div>
             </div>
+            )}
+
+            {roleType === 'PARENT' && parentCodeMode && codeSent && (
+              <div>
+                <label htmlFor="login-code" className="block text-sm font-bold uppercase tracking-wide text-slate-700 mb-2 pl-1 pr-1">6-digit sign-in code</label>
+                <div className="relative group">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <LockKeyhole className="h-5 w-5 text-slate-400 group-focus-within:text-[#2f88ff] transition-colors" />
+                  </div>
+                  <input
+                    id="login-code"
+                    name="code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    required
+                    placeholder="••••••"
+                    aria-invalid={!!error}
+                    aria-describedby={error ? 'login-error' : undefined}
+                    onChange={() => { if (error) setError(''); }}
+                    className="block w-full min-h-14 pl-12 pr-4 py-3.5 text-base bg-slate-50 border-none rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-[#2f88ff]/10 focus:border-[#2f88ff] focus:bg-white transition-all font-semibold shadow-inner tracking-[0.4em]"
+                  />
+                </div>
+                <p className="mt-2 text-xs text-slate-600">The code expires 10 minutes after it is sent and works once. <button type="button" onClick={() => { setCodeSent(false); setCodeNotice(''); }} className="font-bold text-[#0033A0] underline-offset-4 hover:underline">Use a different email</button></p>
+              </div>
+            )}
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || codeSending}
               className="w-full min-h-14 flex justify-center items-center gap-3 py-3.5 mt-5 rounded-xl shadow-[0_8px_20px_rgba(47,136,255,0.3)] text-base font-black text-white bg-gradient-to-r from-[#2f88ff] to-[#0033A0] hover:from-[#0033A0] hover:to-[#002277] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0033A0] transition-all disabled:opacity-70 disabled:cursor-not-allowed group uppercase tracking-widest"
             >
               {loading ? (
@@ -251,6 +339,10 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                   </svg>
                   Authenticating...
+                </>
+              ) : parentCodeMode && roleType === 'PARENT' && !codeSent ? (
+                <>
+                  Send my sign-in code <ArrowRight className="w-4 h-4 group-hover:translate-x-1.5 transition-transform" />
                 </>
               ) : (
                 <>
