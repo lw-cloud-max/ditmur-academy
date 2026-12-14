@@ -786,3 +786,10 @@ model ParentSigninCode {
   @@index([parentId])
   @@index([codeHash])
 }
+
+model NewsletterSendLock {
+  id         String   @id
+  campaignId String
+  startedAt  DateTime
+  expiresAt  DateTime
+}

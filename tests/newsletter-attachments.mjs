@@ -17,6 +17,19 @@ function load(file, deps) {
 
 const lib = load('src/lib/newsletter-attachment.ts', { 'node:crypto': nodeCrypto });
 const mail = load('src/lib/resend-mail.ts', {});
+function lockStub() {
+  const rows = [];
+  return {
+    findUnique: async ({ where }) => rows.find(row => row.id === where.id) || null,
+    create: async ({ data }) => {
+      if (rows.some(row => row.id === data.id)) { const error = new Error('Unique constraint failed'); error.code = 'P2002'; throw error; }
+      rows.push({ ...data }); return { ...data };
+    },
+    delete: async ({ where }) => { const index = rows.findIndex(row => row.id === where.id); if (index >= 0) rows.splice(index, 1); return {}; },
+    deleteMany: async ({ where }) => { const before = rows.length; const keep = rows.filter(row => !(row.id === where.id && row.campaignId === where.campaignId)); rows.length = 0; rows.push(...keep); return { count: before - keep.length }; },
+    rows
+  };
+}
 const next = { NextResponse: { json: (body, init) => Response.json(body, init) } };
 function route(file, session, prisma = {}) {
   return load(file, {
@@ -26,6 +39,7 @@ function route(file, session, prisma = {}) {
     '@/lib/prisma': { prisma },
     '@/lib/permissions': { isSuperAdmin: value => value?.user?.id === 'admin-1' && value?.user?.role === 'ADMIN' },
     '@/lib/resend-mail': mail,
+    '@/lib/send-lock': { newsletterLockId: ids => ids.length ? `newsletter:${[...ids].sort().join(',')}` : 'newsletter:all', acquireNewsletterSendLock: async () => ({ acquired: true }), releaseNewsletterSendLock: async () => {}, getActiveNewsletterLock: async () => null },
     '@/lib/newsletter-attachment': lib
   });
 }
@@ -91,9 +105,9 @@ test('recipient idempotency keys are stable per campaign and unique per recipien
 });
 
 test('newsletter preview exposes an audience check code without revealing addresses', () => withEnv(baseEnv, async () => {
-  const prisma = { parent: { findMany: async () => [{ email: 'Parent@Example.com' }, { email: 'two@example.com' }, { email: null }] } };
+  const prisma = { class: { findMany: async () => [] }, newsletterSendLock: lockStub(), parent: { findMany: async () => [{ email: 'Parent@Example.com' }, { email: 'two@example.com' }, { email: null }] } };
   const api = route('src/app/api/email/newsletter/route.ts', admin, prisma);
-  const response = await api.GET();
+  const response = await api.GET(new Request('https://ditmur.test/api/email/newsletter'));
   const json = await response.json();
   assert.equal(response.status, 200);
   assert.equal(json.data.audienceFingerprint, lib.newsletterAudienceFingerprint(['Parent@Example.com', 'two@example.com'], 'audience-secret'));
@@ -101,15 +115,15 @@ test('newsletter preview exposes an audience check code without revealing addres
 }));
 
 test('newsletter preview returns a null check code when AUTH_SECRET is missing', () => withEnv({ ...baseEnv, AUTH_SECRET: '' }, async () => {
-  const prisma = { parent: { findMany: async () => [{ email: 'parent@example.com' }] } };
+  const prisma = { class: { findMany: async () => [] }, newsletterSendLock: lockStub(), parent: { findMany: async () => [{ email: 'parent@example.com' }] } };
   const api = route('src/app/api/email/newsletter/route.ts', admin, prisma);
-  const json = await (await api.GET()).json();
+  const json = await (await api.GET(new Request('https://ditmur.test/api/email/newsletter'))).json();
   assert.equal(json.data.audienceFingerprint, null);
 }));
 
 test('attachment newsletter reconfirms the fingerprint then sends one email per recipient', () => withEnv(baseEnv, async () => {
   const emails = ['one@example.com', 'two@example.com', 'three@example.com', 'four@example.com', 'five@example.com', 'six@example.com', 'seven@example.com'];
-  const prisma = { parent: { findMany: async () => emails.map(email => ({ email })) } };
+  const prisma = { class: { findMany: async () => [] }, newsletterSendLock: lockStub(), parent: { findMany: async () => emails.map(email => ({ email })) } };
   const originalFetch = global.fetch; const outgoing = [];
   global.fetch = async (url, options) => { outgoing.push({ url, headers: options.headers, body: JSON.parse(options.body) }); return Response.json({ id: `id-${outgoing.length}` }); };
   try {
@@ -136,7 +150,7 @@ test('attachment newsletter reconfirms the fingerprint then sends one email per 
 }));
 
 test('attachment newsletter rejects malformed attachments before any send', () => withEnv(baseEnv, async () => {
-  const prisma = { parent: { findMany: async () => [{ email: 'one@example.com' }] } };
+  const prisma = { class: { findMany: async () => [] }, newsletterSendLock: lockStub(), parent: { findMany: async () => [{ email: 'one@example.com' }] } };
   const originalFetch = global.fetch; let calls = 0;
   global.fetch = async () => { calls++; return Response.json({ id: 'no' }); };
   try {
@@ -149,7 +163,7 @@ test('attachment newsletter rejects malformed attachments before any send', () =
 
 test('partial attachment failure stops the campaign and reports accepted progress', () => withEnv(baseEnv, async () => {
   const emails = ['one@example.com', 'two@example.com', 'three@example.com', 'four@example.com', 'five@example.com', 'six@example.com'];
-  const prisma = { parent: { findMany: async () => emails.map(email => ({ email })) } };
+  const prisma = { class: { findMany: async () => [] }, newsletterSendLock: lockStub(), parent: { findMany: async () => emails.map(email => ({ email })) } };
   const originalFetch = global.fetch; let calls = 0;
   global.fetch = async () => {
     calls++;
@@ -171,7 +185,7 @@ test('partial attachment failure stops the campaign and reports accepted progres
 }));
 
 test('newsletter without attachment still uses a single Resend batch and no attachments', () => withEnv(baseEnv, async () => {
-  const prisma = { parent: { findMany: async () => [{ email: 'one@example.com' }, { email: 'two@example.com' }] } };
+  const prisma = { class: { findMany: async () => [] }, newsletterSendLock: lockStub(), parent: { findMany: async () => [{ email: 'one@example.com' }, { email: 'two@example.com' }] } };
   const originalFetch = global.fetch; const outgoing = [];
   global.fetch = async (url, options) => { outgoing.push({ url, body: JSON.parse(options.body) }); return Response.json({ data: [{ id: 'a' }, { id: 'b' }] }); };
   try {

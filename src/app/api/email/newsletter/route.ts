@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { isSuperAdmin } from '@/lib/permissions';
 import { getResendMailConfig, isValidEmailAddress, sendResendBatch, sendResendEmail, type ResendEmail } from '@/lib/resend-mail';
 import { ATTACHMENT_RECIPIENT_CHUNK, newsletterAudienceFingerprint, parseNewsletterAttachment, recipientIdempotencyKey } from '@/lib/newsletter-attachment';
+import { acquireNewsletterSendLock, getActiveNewsletterLock, newsletterLockId, releaseNewsletterSendLock } from '@/lib/send-lock';
 
 export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'private, no-store, max-age=0' };
@@ -11,9 +12,9 @@ const BATCH_SIZE = 100;
 const MAX_RECIPIENTS = 500;
 
 type Audience = { emails: string[]; activeParentRecords: number; missingEmails: number; duplicateEmails: number };
-async function getAudience() : Promise<Audience> {
+async function getAudience(classIds: string[] = []): Promise<Audience> {
   const parents = await prisma.parent.findMany({
-    where: { students: { some: { status: 'ACTIVE' } } },
+    where: { students: { some: { status: 'ACTIVE', ...(classIds.length ? { classId: { in: classIds } } : {}) } } },
     select: { email: true }
   });
   const unique = new Map<string, string>();
@@ -31,14 +32,27 @@ function maskEmail(email: string) {
   const [local, domain] = email.split('@');
   return `${local.slice(0, 1)}***@${domain}`;
 }
+/** Empty list means the whole school; null means the input is unusable. */
+function parseClassIds(value: unknown): string[] | null {
+  if (value === undefined || value === null || value === '') return [];
+  const list = Array.isArray(value) ? value : String(value).split(',');
+  const ids = Array.from(new Set(list.map(item => typeof item === 'string' ? item.trim() : '').filter(Boolean)));
+  return ids.length > 200 ? null : ids;
+}
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char] || char));
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     if (!isSuperAdmin(await auth())) return NextResponse.json({ success: false, error: 'Super admin required' }, { status: 403, headers: noStore });
-    const audience = await getAudience();
+    const classIds = parseClassIds(new URL(req.url).searchParams.get('classIds'));
+    if (!classIds) return NextResponse.json({ success: false, error: 'Too many classes selected' }, { status: 400, headers: noStore });
+    const [audience, classes, lock] = await Promise.all([
+      getAudience(classIds),
+      prisma.class.findMany({ select: { id: true, name: true, level: true }, orderBy: [{ level: 'asc' }, { name: 'asc' }] }),
+      getActiveNewsletterLock(newsletterLockId(classIds))
+    ]);
     const audienceSecret = process.env.AUTH_SECRET?.trim() || null;
     return NextResponse.json({ success: true, data: {
       activeParentRecords: audience.activeParentRecords,
@@ -46,7 +60,10 @@ export async function GET() {
       duplicateEmailRecords: audience.duplicateEmails,
       parentsWithoutEmail: audience.missingEmails,
       sampleMaskedRecipients: audience.emails.slice(0, 12).map(maskEmail),
-      audienceFingerprint: audienceSecret ? newsletterAudienceFingerprint(audience.emails, audienceSecret) : null
+      audienceFingerprint: audienceSecret ? newsletterAudienceFingerprint(audience.emails, audienceSecret) : null,
+      scopeClassIds: classIds,
+      classes,
+      activeSendLock: lock ? { campaignId: lock.campaignId, startedAt: lock.startedAt } : null
     } }, { headers: noStore });
   } catch (error) {
     console.error('Newsletter audience preview failed:', error instanceof Error ? error.name : 'unknown');
@@ -84,7 +101,26 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Attachment sends need the audience check code (AUTH_SECRET) configured. Reload this page after it is set.' }, { status: 503, headers: noStore });
     }
 
-    const audience = await getAudience();
+    const classIds = parseClassIds(body.classIds);
+    if (!classIds) {
+      return NextResponse.json({ success: false, error: 'Too many classes selected' }, { status: 400, headers: noStore });
+    }
+    if (classIds.length) {
+      const known = await prisma.class.findMany({ select: { id: true } });
+      const knownIds = new Set(known.map(item => item.id));
+      if (classIds.some(id => !knownIds.has(id))) {
+        return NextResponse.json({ success: false, error: 'The class selection includes classes that no longer exist. Reload the audience and try again.' }, { status: 409, headers: noStore });
+      }
+    }
+    const lockId = newsletterLockId(classIds);
+    const locked = await acquireNewsletterSendLock(lockId, campaignId);
+    if (!locked.acquired) {
+      return NextResponse.json({ success: false,
+        error: `A newsletter send for this audience is already in progress (started ${new Date(locked.lock.startedAt).toISOString()}). Wait for it to finish or check Resend logs before starting another.`,
+        data: { lock: { campaignId: locked.lock.campaignId, startedAt: locked.lock.startedAt } } }, { status: 409, headers: noStore });
+    }
+    try {
+    const audience = await getAudience(classIds);
     if (audience.emails.length !== expectedCount) {
       return NextResponse.json({ success: false, error: 'The active Parent email audience changed since preview. Review the new count before sending.',
         data: { uniqueRecipients: audience.emails.length, duplicateEmailRecords: audience.duplicateEmails, parentsWithoutEmail: audience.missingEmails } },
@@ -116,15 +152,19 @@ export async function POST(req: Request) {
           ...(config.replyTo ? { reply_to: config.replyTo } : {}),
           attachments: [{ filename: attachment.filename, content: attachment.content }]
         }, recipientIdempotencyKey(campaignId, to))));
+        let firstFailure: { index: number; result: (typeof results)[number] } | null = null;
         for (const [index, result] of results.entries()) {
           if (result.success) { attachmentAccepted += 1; continue; }
-          return NextResponse.json({ success: false, status: result.status, partial: attachmentAccepted > 0,
+          if (!firstFailure) firstFailure = { index, result };
+        }
+        if (firstFailure) {
+          return NextResponse.json({ success: false, status: firstFailure.result.status, partial: attachmentAccepted > 0,
             accepted: attachmentAccepted, total: audience.emails.length,
-            error: `${result.error || 'Resend did not confirm an attachment email.'} The attachment send stopped at recipient ${start + index + 1} of ${audience.emails.length}. Per-recipient safety keys mean retrying this campaign will not duplicate accepted emails; check Resend logs first.` },
+            error: `${firstFailure.result.error || 'Resend did not confirm an attachment email.'} The attachment send stopped at recipient ${start + firstFailure.index + 1} of ${audience.emails.length}. Per-recipient safety keys mean retrying this campaign will not duplicate accepted emails; check Resend logs first.` },
             { status: 502, headers: noStore });
         }
       }
-      return NextResponse.json({ success: true, data: { accepted: attachmentAccepted, total: audience.emails.length, withAttachment: true },
+      return NextResponse.json({ success: true, data: { accepted: attachmentAccepted, total: audience.emails.length, withAttachment: true, scopeClassIds: classIds },
         message: `Resend accepted ${attachmentAccepted} of ${audience.emails.length} attachment email(s). Acceptance is not proof of inbox delivery; check Resend logs.` }, { headers: noStore });
     }
     let accepted = 0;
@@ -143,8 +183,11 @@ export async function POST(req: Request) {
       }
       accepted += result.id ? result.id.split(',').filter(Boolean).length : chunk.length;
     }
-    return NextResponse.json({ success: true, data: { accepted, total: audience.emails.length },
+    return NextResponse.json({ success: true, data: { accepted, total: audience.emails.length, scopeClassIds: classIds },
       message: `Resend accepted ${accepted} of ${audience.emails.length} email(s). This does not confirm inbox delivery; check Resend logs.` }, { headers: noStore });
+    } finally {
+      await releaseNewsletterSendLock(lockId, campaignId);
+    }
   } catch (error) {
     console.error('Newsletter send failed:', error instanceof Error ? error.name : 'unknown');
     return NextResponse.json({ success: false, status: 'UNKNOWN', error: 'Newsletter outcome may be unknown. Check Resend logs before retrying.' }, { status: 500, headers: noStore });
