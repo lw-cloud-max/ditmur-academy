@@ -26,6 +26,19 @@ function load(file, deps) {
   return mod.exports;
 }
 const mail = load('src/lib/resend-mail.ts', {});
+function lockStub() {
+  const rows = [];
+  return {
+    findUnique: async ({ where }) => rows.find(row => row.id === where.id) || null,
+    create: async ({ data }) => {
+      if (rows.some(row => row.id === data.id)) { const error = new Error('Unique constraint failed'); error.code = 'P2002'; throw error; }
+      rows.push({ ...data }); return { ...data };
+    },
+    delete: async ({ where }) => { const index = rows.findIndex(row => row.id === where.id); if (index >= 0) rows.splice(index, 1); return {}; },
+    deleteMany: async ({ where }) => { const before = rows.length; const keep = rows.filter(row => !(row.id === where.id && row.campaignId === where.campaignId)); rows.length = 0; rows.push(...keep); return { count: before - keep.length }; },
+    rows
+  };
+}
 const attachmentLib = load('src/lib/newsletter-attachment.ts', { 'node:crypto': nodeCrypto });
 const next = { NextResponse: { json: (body, init) => Response.json(body, init) } };
 function route(file, session, prisma = {}, mailModule = mail) {
@@ -36,6 +49,7 @@ function route(file, session, prisma = {}, mailModule = mail) {
     '@/lib/prisma': { prisma },
     '@/lib/permissions': { isSuperAdmin: value => value?.user?.id === 'admin-1' && value?.user?.role === 'ADMIN' },
     '@/lib/resend-mail': mailModule,
+    '@/lib/send-lock': { newsletterLockId: ids => ids.length ? `newsletter:${[...ids].sort().join(',')}` : 'newsletter:all', acquireNewsletterSendLock: async () => ({ acquired: true }), releaseNewsletterSendLock: async () => {}, getActiveNewsletterLock: async () => null },
     '@/lib/newsletter-attachment': attachmentLib
   });
 }
@@ -80,11 +94,11 @@ test('single test email requires consent and explicit confirmation; sends one fi
 
 test('newsletter preview deduplicates active Parent email addresses and returns masked samples only', () => withEnv(baseEnv, async () => {
   let query;
-  const prisma = { parent: { findMany: async args => { query = args; return [
+  const prisma = { class: { findMany: async () => [] }, newsletterSendLock: lockStub(), parent: { findMany: async args => { query = args; return [
     { email: 'Parent@Example.com' }, { email: 'parent@example.com' }, { email: null }, { email: '' }
   ]; } } };
   const api = route('src/app/api/email/newsletter/route.ts', admin, prisma);
-  const response = await api.GET();
+  const response = await api.GET(new Request('https://ditmur.test/api/email/newsletter'));
   const json = await response.json();
   assert.equal(response.status, 200);
   assert.deepEqual(query.where.students.some, { status: 'ACTIVE' });
@@ -99,7 +113,7 @@ test('newsletter preview deduplicates active Parent email addresses and returns 
 test('newsletter sending is separately disabled until the super admin enables it', () => withEnv(baseEnv, async () => {
   const originalFetch = global.fetch; let calls = 0;
   global.fetch = async () => { calls++; return Response.json({ data: [{ id: 'should-not-send' }] }); };
-  const prisma = { parent: { findMany: async () => [{ email: 'parent@example.com' }] } };
+  const prisma = { class: { findMany: async () => [] }, newsletterSendLock: lockStub(), parent: { findMany: async () => [{ email: 'parent@example.com' }] } };
   try {
     const api = route('src/app/api/email/newsletter/route.ts', admin, prisma);
     const response = await api.POST(newsletterRequest({ subject: 'News', text: 'Hello', expectedRecipientCount: 1, campaignId: 'campaign-00001', consent: true, confirmed: true }));
@@ -114,7 +128,7 @@ test('newsletter requires matching preview count and sends one address per item 
     outgoing.push({ url, headers: options.headers, body: JSON.parse(options.body) });
     return Response.json({ data: [{ id: 'email-1' }, { id: 'email-2' }] });
   };
-  const prisma = { parent: { findMany: async () => [
+  const prisma = { class: { findMany: async () => [] }, newsletterSendLock: lockStub(), parent: { findMany: async () => [
     { email: 'one@example.com' }, { email: 'TWO@example.com' }, { email: 'one@example.com' }
   ] } };
   try {

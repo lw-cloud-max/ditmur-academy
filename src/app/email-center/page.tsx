@@ -5,7 +5,7 @@ import { useSession } from 'next-auth/react';
 import { AlertCircle, CheckCircle2, Loader2, Mail, Send } from 'lucide-react';
 
 type EmailConfig = { testEnabled: boolean; newsletterEnabled: boolean; from: string | null; replyTo: string; reason: string };
-type Audience = { activeParentRecords: number; uniqueRecipients: number; duplicateEmailRecords: number; parentsWithoutEmail: number; sampleMaskedRecipients: string[]; audienceFingerprint: string | null };
+type Audience = { activeParentRecords: number; uniqueRecipients: number; duplicateEmailRecords: number; parentsWithoutEmail: number; sampleMaskedRecipients: string[]; audienceFingerprint: string | null; scopeClassIds: string[]; classes: { id: string; name: string; level: string }[]; activeSendLock: { campaignId: string; startedAt: string } | null };
 
 export default function EmailCenterPage() {
   const { data: session, status: sessionStatus } = useSession();
@@ -26,6 +26,13 @@ export default function EmailCenterPage() {
   const [error, setError] = useState('');
   const [testAttachment, setTestAttachment] = useState<{ filename: string; content: string } | null>(null);
   const [newsletterAttachment, setNewsletterAttachment] = useState<{ filename: string; content: string } | null>(null);
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+
+  const audienceUrl = (ids: string[]) => ids.length
+    ? `/api/email/newsletter?classIds=${ids.map(encodeURIComponent).join(',')}`
+    : '/api/email/newsletter';
+
+  const changeClassSelection = (next: string[]) => { setSelectedClassIds(next); setCampaignId(''); };
 
   const readAttachment = (file: File | undefined, set: (value: { filename: string; content: string } | null) => void) => {
     setError('');
@@ -44,7 +51,7 @@ export default function EmailCenterPage() {
   const refresh = async () => {
     const [configResponse, audienceResponse] = await Promise.all([
       fetch('/api/email/config', { cache: 'no-store' }),
-      fetch('/api/email/newsletter', { cache: 'no-store' })
+      fetch(audienceUrl(selectedClassIds), { cache: 'no-store' })
     ]);
     const [configData, audienceData] = await Promise.all([configResponse.json(), audienceResponse.json()]);
     if (!configResponse.ok || !configData.success) throw new Error(configData.error || 'Could not load Resend settings');
@@ -68,6 +75,20 @@ export default function EmailCenterPage() {
     return () => { active = false; };
   }, [sessionStatus, isSuperAdmin]);
 
+  useEffect(() => {
+    if (sessionStatus !== 'authenticated' || !isSuperAdmin || loading) return;
+    let active = true;
+    fetch(audienceUrl(selectedClassIds), { cache: 'no-store' })
+      .then(async response => ({ response, data: await response.json() }))
+      .then(result => {
+        if (!active) return;
+        if (!result.response.ok || !result.data.success) throw new Error(result.data.error || 'Could not preview parent email audience');
+        setAudience(result.data.data);
+      })
+      .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not preview parent email audience'); });
+    return () => { active = false; };
+  }, [selectedClassIds, sessionStatus, isSuperAdmin, loading]);
+
   const sendTest = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!config?.testEnabled || !testTo.trim() || !testConsent || testSending) return;
@@ -88,12 +109,12 @@ export default function EmailCenterPage() {
     event.preventDefault();
     if (!config?.newsletterEnabled || !audience?.uniqueRecipients || !newsletterSubject.trim() || !newsletterText.trim() || !newsletterConsent || newsletterSending) return;
     const nextCampaignId = campaignId || crypto.randomUUID();
-    if (!window.confirm(`Send this school newsletter to ${audience.uniqueRecipients} unique Parent email address(es)?\n\nSubject: ${newsletterSubject.trim()}${newsletterAttachment ? `\nAttachment: ${newsletterAttachment.filename} — sent one recipient at a time, not as a batch` : ''}\n\nResend acceptance is not proof of inbox delivery. If the result is unknown, check Resend logs before retrying.`)) return;
+    if (!window.confirm(`Send this school newsletter to ${audience.uniqueRecipients} unique Parent email address(es)?${selectedClassIds.length ? `\nScope: ${selectedClassIds.length} selected class(es) only` : '\nScope: whole school — every active Parent email'}\n\nSubject: ${newsletterSubject.trim()}${newsletterAttachment ? `\nAttachment: ${newsletterAttachment.filename} — sent one recipient at a time, not as a batch` : ''}\n\nResend acceptance is not proof of inbox delivery. If the result is unknown, check Resend logs before retrying.`)) return;
     setCampaignId(nextCampaignId); setNewsletterSending(true); setNewsletterResult(''); setError('');
     try {
       const response = await fetch('/api/email/newsletter', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subject: newsletterSubject, text: newsletterText, expectedRecipientCount: audience.uniqueRecipients,
-          campaignId: nextCampaignId, consent: true, confirmed: true,
+          campaignId: nextCampaignId, consent: true, confirmed: true, classIds: selectedClassIds,
           ...(newsletterAttachment ? { attachment: newsletterAttachment, expectedAudienceFingerprint: audience.audienceFingerprint } : {}) }) });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Newsletter send failed. Check Resend logs before retrying.');
@@ -150,6 +171,36 @@ export default function EmailCenterPage() {
         {audience.sampleMaskedRecipients.length > 0 && <p className="mt-2 text-xs text-slate-500">Sample: {audience.sampleMaskedRecipients.join(', ')}</p>}
         {audience.audienceFingerprint && <p className="mt-2 text-xs text-slate-500">Audience check code: {audience.audienceFingerprint.slice(0, 12)}… — the server re-verifies this exact recipient list again at send time when an attachment is included.</p>}
       </div>}
+      {audience?.classes.length ? (
+        <fieldset className="rounded-xl border bg-slate-50 p-4">
+          <legend className="px-1 text-sm font-bold text-slate-800">Audience scope</legend>
+          <p className="text-xs text-slate-600">Nothing ticked = whole school (every active Parent email). Tick classes to send only to their parents — for example tick every primary class for the primary newsletter, or every secondary class for the secondary one.</p>
+          <div className="mt-3 space-y-3">
+            {Array.from(new Set(audience.classes.map(item => item.level || 'Other'))).map(level => {
+              const levelClasses = audience.classes.filter(item => (item.level || 'Other') === level);
+              const allOn = levelClasses.every(item => selectedClassIds.includes(item.id));
+              return (
+                <div key={level}>
+                  <label className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                    <input type="checkbox" checked={allOn} onChange={() => changeClassSelection(allOn ? selectedClassIds.filter(id => !levelClasses.some(item => item.id === id)) : Array.from(new Set([...selectedClassIds, ...levelClasses.map(item => item.id)])))} />
+                    {level} <span className="font-normal text-slate-500">({levelClasses.length} class{levelClasses.length === 1 ? '' : 's'} — tick the box to select all)</span>
+                  </label>
+                  <div className="mt-1 flex flex-wrap gap-2 pl-6">
+                    {levelClasses.map(item => (
+                      <label key={item.id} className="flex items-center gap-1.5 rounded-lg border bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700">
+                        <input type="checkbox" checked={selectedClassIds.includes(item.id)} onChange={() => changeClassSelection(selectedClassIds.includes(item.id) ? selectedClassIds.filter(id => id !== item.id) : [...selectedClassIds, item.id])} />
+                        {item.name}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {selectedClassIds.length > 0 && <button type="button" onClick={() => changeClassSelection([])} className="mt-3 text-xs font-bold text-[#0033A0] underline-offset-4 hover:underline">Clear selection (send to whole school)</button>}
+        </fieldset>
+      ) : null}
+      {audience?.activeSendLock && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A send for this audience is already in progress (started {new Date(audience.activeSendLock.startedAt).toLocaleString()}). The server refuses a second send for the same audience until it finishes or the lock expires.</p>}
       {!config?.newsletterEnabled && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Newsletter sending is disabled until `RESEND_NEWSLETTER_ENABLED=true` is set in Vercel after the test email is confirmed.</p>}
       <form onSubmit={sendNewsletter} className="space-y-3">
         <label className="block text-sm font-semibold text-slate-800">Subject
