@@ -12,6 +12,7 @@ export type ResendEmail = {
   to: string[];
   subject: string;
   text: string;
+  html?: string;
   reply_to?: string;
   attachments?: { filename: string; content: string }[];
 };
