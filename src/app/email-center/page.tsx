@@ -5,7 +5,7 @@ import { useSession } from 'next-auth/react';
 import { AlertCircle, CheckCircle2, Loader2, Mail, Send } from 'lucide-react';
 
 type EmailConfig = { testEnabled: boolean; newsletterEnabled: boolean; from: string | null; replyTo: string; reason: string };
-type Audience = { activeParentRecords: number; uniqueRecipients: number; duplicateEmailRecords: number; parentsWithoutEmail: number; sampleMaskedRecipients: string[] };
+type Audience = { activeParentRecords: number; uniqueRecipients: number; duplicateEmailRecords: number; parentsWithoutEmail: number; sampleMaskedRecipients: string[]; audienceFingerprint: string | null };
 
 export default function EmailCenterPage() {
   const { data: session, status: sessionStatus } = useSession();
@@ -24,6 +24,22 @@ export default function EmailCenterPage() {
   const [campaignId, setCampaignId] = useState('');
   const [newsletterResult, setNewsletterResult] = useState('');
   const [error, setError] = useState('');
+  const [testAttachment, setTestAttachment] = useState<{ filename: string; content: string } | null>(null);
+  const [newsletterAttachment, setNewsletterAttachment] = useState<{ filename: string; content: string } | null>(null);
+
+  const readAttachment = (file: File | undefined, set: (value: { filename: string; content: string } | null) => void) => {
+    setError('');
+    if (!file) { set(null); return; }
+    if (file.size > 2 * 1024 * 1024) { set(null); setError('Attachment must be 2 MB or smaller.'); return; }
+    if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) { set(null); setError('Attachment must be a PDF, PNG or JPG file.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      set({ filename: file.name, content: dataUrl.slice(dataUrl.indexOf(',') + 1) });
+    };
+    reader.onerror = () => { set(null); setError('Could not read the attachment file.'); };
+    reader.readAsDataURL(file);
+  };
 
   const refresh = async () => {
     const [configResponse, audienceResponse] = await Promise.all([
@@ -55,15 +71,15 @@ export default function EmailCenterPage() {
   const sendTest = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!config?.testEnabled || !testTo.trim() || !testConsent || testSending) return;
-    if (!window.confirm(`Send exactly ONE email connection test to ${testTo.trim()}?\n\nThis is a test message only; no parent/student details are included.`)) return;
+    if (!window.confirm(`Send exactly ONE email connection test to ${testTo.trim()}?${testAttachment ? `\n\nIncludes attachment: ${testAttachment.filename}` : ''}\n\nThis is a test message only; no parent/student details are included.`)) return;
     setTestSending(true); setTestResult(''); setError('');
     try {
       const response = await fetch('/api/email/test', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: testTo, consent: true, confirmed: true }) });
+        body: JSON.stringify({ to: testTo, consent: true, confirmed: true, ...(testAttachment ? { attachment: testAttachment } : {}) }) });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Resend did not accept the test email');
       setTestResult(result.message || 'Accepted by Resend; inbox delivery is not confirmed yet.');
-      setTestTo(''); setTestConsent(false);
+      setTestTo(''); setTestConsent(false); setTestAttachment(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Email outcome may be unknown. Check Resend logs before retrying.'); }
     finally { setTestSending(false); }
   };
@@ -72,16 +88,17 @@ export default function EmailCenterPage() {
     event.preventDefault();
     if (!config?.newsletterEnabled || !audience?.uniqueRecipients || !newsletterSubject.trim() || !newsletterText.trim() || !newsletterConsent || newsletterSending) return;
     const nextCampaignId = campaignId || crypto.randomUUID();
-    if (!window.confirm(`Send this school newsletter to ${audience.uniqueRecipients} unique Parent email address(es)?\n\nSubject: ${newsletterSubject.trim()}\n\nResend acceptance is not proof of inbox delivery. If the result is unknown, check Resend logs before retrying.`)) return;
+    if (!window.confirm(`Send this school newsletter to ${audience.uniqueRecipients} unique Parent email address(es)?\n\nSubject: ${newsletterSubject.trim()}${newsletterAttachment ? `\nAttachment: ${newsletterAttachment.filename} — sent one recipient at a time, not as a batch` : ''}\n\nResend acceptance is not proof of inbox delivery. If the result is unknown, check Resend logs before retrying.`)) return;
     setCampaignId(nextCampaignId); setNewsletterSending(true); setNewsletterResult(''); setError('');
     try {
       const response = await fetch('/api/email/newsletter', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subject: newsletterSubject, text: newsletterText, expectedRecipientCount: audience.uniqueRecipients,
-          campaignId: nextCampaignId, consent: true, confirmed: true }) });
+          campaignId: nextCampaignId, consent: true, confirmed: true,
+          ...(newsletterAttachment ? { attachment: newsletterAttachment, expectedAudienceFingerprint: audience.audienceFingerprint } : {}) }) });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Newsletter send failed. Check Resend logs before retrying.');
       setNewsletterResult(result.message || 'Accepted by Resend. Check email delivery reports.');
-      setNewsletterSubject(''); setNewsletterText(''); setNewsletterConsent(false); setCampaignId('');
+      setNewsletterSubject(''); setNewsletterText(''); setNewsletterConsent(false); setCampaignId(''); setNewsletterAttachment(null);
       await refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Newsletter outcome may be unknown. Check Resend logs before retrying.'); }
     finally { setNewsletterSending(false); }
@@ -107,11 +124,15 @@ export default function EmailCenterPage() {
 
     <section className="rounded-2xl border bg-white p-4 sm:p-6 space-y-4">
       <div><h2 className="text-lg font-bold text-slate-900">Send one test email</h2>
-        <p className="mt-1 text-sm text-slate-600">Send the fixed test to your own inbox or a consenting staff member. No student or Parent details are included.</p></div>
+        <p className="mt-1 text-sm text-slate-600">Send the fixed test to your own inbox or a consenting staff member. No student or Parent details are included. Optionally attach one PDF, PNG or JPG (2 MB max) to prove the attachment path works before any newsletter uses it.</p></div>
       <form onSubmit={sendTest} className="space-y-3">
         <label className="block text-sm font-semibold text-slate-800">Test email address
           <input type="email" required maxLength={254} value={testTo} onChange={event => setTestTo(event.target.value)} placeholder="you@example.com" className="mt-1 block w-full rounded-lg border p-3" />
         </label>
+        <label className="block text-sm font-semibold text-slate-800">Attachment (optional)
+          <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={event => readAttachment(event.target.files?.[0], setTestAttachment)} className="mt-1 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-800 file:px-4 file:py-2 file:font-bold file:text-white" />
+        </label>
+        {testAttachment && <p className="text-xs text-slate-600">Attached: {testAttachment.filename} — will go only to the single test inbox above.</p>}
         <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" checked={testConsent} onChange={event => setTestConsent(event.target.checked)} className="mt-1" />
           I own this inbox or have permission to send one test email to it.
         </label>
@@ -127,6 +148,7 @@ export default function EmailCenterPage() {
       {!audience?.uniqueRecipients ? <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">No active Parent email addresses are available.</p> : <div className="rounded-xl border bg-slate-50 p-4 text-sm text-slate-700">
         <p><strong>{audience.uniqueRecipients}</strong> unique recipients from {audience.activeParentRecords} active Parent records. {audience.duplicateEmailRecords} duplicate email record(s) will be deduplicated; {audience.parentsWithoutEmail} record(s) have no usable email.</p>
         {audience.sampleMaskedRecipients.length > 0 && <p className="mt-2 text-xs text-slate-500">Sample: {audience.sampleMaskedRecipients.join(', ')}</p>}
+        {audience.audienceFingerprint && <p className="mt-2 text-xs text-slate-500">Audience check code: {audience.audienceFingerprint.slice(0, 12)}… — the server re-verifies this exact recipient list again at send time when an attachment is included.</p>}
       </div>}
       {!config?.newsletterEnabled && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Newsletter sending is disabled until `RESEND_NEWSLETTER_ENABLED=true` is set in Vercel after the test email is confirmed.</p>}
       <form onSubmit={sendNewsletter} className="space-y-3">
@@ -136,6 +158,10 @@ export default function EmailCenterPage() {
         <label className="block text-sm font-semibold text-slate-800">Message
           <textarea required maxLength={5000} rows={7} value={newsletterText} onChange={event => { setNewsletterText(event.target.value); setCampaignId(''); }} className="mt-1 block w-full rounded-lg border p-3" placeholder="Write a school-approved update for parents and guardians." />
         </label>
+        <label className="block text-sm font-semibold text-slate-800">Attachment (optional)
+          <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={event => { readAttachment(event.target.files?.[0], setNewsletterAttachment); setCampaignId(''); }} className="mt-1 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-700 file:px-4 file:py-2 file:font-bold file:text-white" />
+        </label>
+        {newsletterAttachment && <p className="text-xs text-slate-600">Attached: {newsletterAttachment.filename}. Resend batch sending cannot carry attachments, so this newsletter will go out one recipient at a time in groups of five, each with its own safety key.</p>}
         <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" checked={newsletterConsent} onChange={event => setNewsletterConsent(event.target.checked)} className="mt-1" />
           I confirm this is an approved school communication and these recipients are authorized to receive it.
         </label>

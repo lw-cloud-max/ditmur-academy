@@ -3,6 +3,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import * as nodeCrypto from 'node:crypto';
 
 const envNames = ['RESEND_API_KEY', 'EMAIL_FROM', 'EMAIL_REPLY_TO', 'RESEND_EMAILS_ENABLED', 'RESEND_NEWSLETTER_ENABLED'];
 async function withEnv(values, run) {
@@ -25,6 +26,7 @@ function load(file, deps) {
   return mod.exports;
 }
 const mail = load('src/lib/resend-mail.ts', {});
+const attachmentLib = load('src/lib/newsletter-attachment.ts', { 'node:crypto': nodeCrypto });
 const next = { NextResponse: { json: (body, init) => Response.json(body, init) } };
 function route(file, session, prisma = {}, mailModule = mail) {
   return load(file, {
@@ -33,7 +35,8 @@ function route(file, session, prisma = {}, mailModule = mail) {
     '@/auth': { auth: async () => session },
     '@/lib/prisma': { prisma },
     '@/lib/permissions': { isSuperAdmin: value => value?.user?.id === 'admin-1' && value?.user?.role === 'ADMIN' },
-    '@/lib/resend-mail': mailModule
+    '@/lib/resend-mail': mailModule,
+    '@/lib/newsletter-attachment': attachmentLib
   });
 }
 const testRequest = body => new Request('https://ditmur.test/api/email/test', {

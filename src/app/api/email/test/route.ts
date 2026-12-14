@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { auth } from '@/auth';
 import { isSuperAdmin } from '@/lib/permissions';
 import { getResendMailConfig, isValidEmailAddress, sendResendEmail } from '@/lib/resend-mail';
+import { parseNewsletterAttachment } from '@/lib/newsletter-attachment';
 
 export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'private, no-store, max-age=0' };
@@ -25,6 +26,11 @@ export async function POST(req: Request) {
     if (!isValidEmailAddress(to) || body.consent !== true || body.confirmed !== true) {
       return NextResponse.json({ success: false, error: 'Enter a valid test email, confirm you control it or have permission, and explicitly confirm the send.' }, { status: 400, headers: noStore });
     }
+    const hasAttachment = body.attachment !== undefined && body.attachment !== null;
+    const attachment = hasAttachment ? parseNewsletterAttachment(body.attachment) : null;
+    if (hasAttachment && !attachment) {
+      return NextResponse.json({ success: false, error: 'Attachment must be a PDF, PNG or JPG file of 2 MB or less.' }, { status: 400, headers: noStore });
+    }
     const adminId = session!.user!.id;
     const now = Date.now();
     const last = recentTestByAdmin.get(adminId) || 0;
@@ -33,7 +39,8 @@ export async function POST(req: Request) {
 
     const result = await sendResendEmail({
       from: config.from, to: [to], subject: TEST_SUBJECT, text: TEST_TEXT,
-      ...(config.replyTo ? { reply_to: config.replyTo } : {})
+      ...(config.replyTo ? { reply_to: config.replyTo } : {}),
+      ...(attachment ? { attachments: [{ filename: attachment.filename, content: attachment.content }] } : {})
     }, `ditmur-email-test-${randomUUID()}`);
     if (!result.success) return NextResponse.json({ success: false, status: result.status, error: result.error }, { status: 502, headers: noStore });
     return NextResponse.json({ success: true, data: { status: 'ACCEPTED', id: result.id },
