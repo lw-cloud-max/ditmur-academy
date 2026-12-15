@@ -66,7 +66,7 @@ export default function MobileNav() {
         { name: 'Join Meetings', icon: Video, path: '/video-meetings' },
         { name: 'My Timetable', icon: CalendarDays, path: '/timetable' },
         { name: 'Take Exam (CBT)', icon: MonitorPlay, path: '/cbt' },
-        { name: 'My Results', icon: GraduationCap, path: '/broadsheet' },
+        { name: 'My Results', icon: GraduationCap, path: session?.user?.id ? `/reportsheet/${encodeURIComponent(session.user.id)}` : '/dashboard' },
         { name: 'Study Hub', icon: Gamepad2, path: '/study-hub' },
         { name: 'Hall of Fame', icon: Trophy, path: '/hall-of-fame' },
         { name: 'Daily Trivia', icon: Lightbulb, path: '/trivia' },

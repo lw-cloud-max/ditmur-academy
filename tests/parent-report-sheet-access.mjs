@@ -39,7 +39,10 @@ function makeDb({ approved = true } = {}) {
       findFirst: async ({ where }) => [child, mate, noclass].find(s => where.parentId ? s.parentId === where.parentId && s.classId === where.classId : s.id === where.id) || null,
       findUnique: async ({ where }) => [child, mate, noclass].find(s => s.id === where.id) || null,
       findMany: async ({ where }) => {
-        const rows = where.parentId ? [child, mate, noclass].filter(s => s.parentId === where.parentId && s.classId === where.classId) : [child, mate];
+        const all = [child, mate, noclass];
+        const rows = where.parentId ? all.filter(s => s.parentId === where.parentId && (!where.classId || s.classId === where.classId))
+          : where.id ? all.filter(s => s.id === where.id)
+          : where.classId ? all.filter(s => s.classId === where.classId) : all;
         return rows.map(s => ({ ...s }));
       }
     },
@@ -99,7 +102,7 @@ test('family navigation points at report sheets and the broadsheet page blocks p
   assert.match(dashboard, /href=\{`\/reportsheet\//);
   assert.equal(dashboard.includes('href="/broadsheet"'), false);
   const page = fs.readFileSync('src/app/broadsheet/page.tsx', 'utf8');
-  assert.match(page, /role === 'PARENT'/);
+  assert.match(page, /gateRole === 'PARENT'/);
   assert.match(page, /Report sheets only/);
   assert.match(page, /function BroadsheetWorkspace/);
   const reportPage = fs.readFileSync('src/app/reportsheet/[id]/page.tsx', 'utf8');
@@ -191,4 +194,29 @@ test('report sheet uses the resolved term everywhere and drops the classId guard
   assert.match(students, /stu\.classId \? `\?classId=/);
   const page = fs.readFileSync('src/app/reportsheet/[id]/page.tsx', 'utf8');
   assert.match(page, /rawClassId !== 'null'/);
+});
+
+const studentSession = { user: { id: 'stu-child', role: 'STUDENT' } };
+
+test('student report access stays limited to their own row', async () => {
+  const response = await apiFor(studentSession, makeDb()).GET(classRequest('classId=cls-1&term=latest-approved'));
+  const json = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(json.data.students.length, 1);
+  assert.equal(json.data.students[0].id, 'stu-child');
+  const other = await apiFor(studentSession, makeDb()).GET(classRequest('classId=cls-9&term=latest-approved'));
+  assert.equal(other.status, 403);
+});
+
+test('student navigation points at their own report sheet and broadsheet blocks students', () => {
+  for (const f of ['src/components/Sidebar.tsx', 'src/components/MobileNav.tsx', 'src/components/MobileMenuPortal.tsx']) {
+    const src = fs.readFileSync(f, 'utf8');
+    assert.match(src, /My Results', icon: GraduationCap, path: session\?\.user\?\.id/);
+    assert.equal(src.includes("My Results', icon: GraduationCap, path: '/broadsheet'"), false);
+  }
+  const grouped = fs.readFileSync('src/components/GroupedMenu.tsx', 'utf8');
+  assert.match(grouped, /startsWith\('\/reportsheet'\)/);
+  const page = fs.readFileSync('src/app/broadsheet/page.tsx', 'utf8');
+  assert.match(page, /gateRole === 'PARENT' \|\| gateRole === 'STUDENT'/);
+  assert.match(page, /Open my report sheet/);
 });

@@ -17,15 +17,22 @@ const getOrdinalSuffix = (i: number) => {
 
 export default function BroadsheetPage() {
   const { data: gateSession, status } = useSession();
-  // Families never see class broadsheets: their results live on the per-child
-  // report sheet. Block the page itself, not just the navigation links.
-  if (status === 'authenticated' && gateSession?.user?.role === 'PARENT') {
+  // Families and students never see class broadsheets: their results live on
+  // the per-student report sheet. Block the page itself, not just nav links.
+  const gateRole = status === 'authenticated' ? gateSession?.user?.role : null;
+  if (gateRole === 'PARENT' || gateRole === 'STUDENT') {
+    const ownId = gateSession?.user?.id ? encodeURIComponent(gateSession.user.id) : '';
     return (
       <div className="mx-auto max-w-xl p-8">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-700 shadow-sm">
           <h1 className="text-lg font-black text-slate-900">Report sheets only</h1>
-          <p className="mt-2 text-sm">Class broadsheets are a staff tool. Your child&apos;s results live on their own report sheet — open it from the Parent Dashboard under My Wards.</p>
-          <Link href="/dashboard" className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-[#0033A0] px-5 py-3 text-sm font-bold text-white">Back to my dashboard</Link>
+          <p className="mt-2 text-sm">{gateRole === 'PARENT'
+            ? <>Class broadsheets are a staff tool. Your child&apos;s results live on their own report sheet — open it from the Parent Dashboard under My Wards.</>
+            : <>Class broadsheets are a staff tool. Your results live on your own report sheet — subjects, grades, position and attendance.</>}</p>
+          <Link href={gateRole === 'PARENT' ? '/dashboard' : `/reportsheet/${ownId}`}
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-[#0033A0] px-5 py-3 text-sm font-bold text-white">
+            {gateRole === 'PARENT' ? 'Back to my dashboard' : 'Open my report sheet'}
+          </Link>
         </div>
       </div>
     );
