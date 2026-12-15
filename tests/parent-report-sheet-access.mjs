@@ -23,6 +23,7 @@ const child = {
   parent: { id: 'par-1', fullName: 'P Parent', email: 'p@example.com', phone: '1' }
 };
 const mate = { ...child, id: 'stu-mate', firstName: 'Mate', lastName: 'Classmate', parentId: 'par-2', grades: [{ subjectId: 's1', total: 90, subject: { id: 's1', name: 'Maths' } }] };
+const noclass = { ...child, id: 'stu-noclass', classId: null };
 const offerings = [
   { studentId: 'stu-child', subjectId: 's1' },
   { studentId: 'stu-mate', subjectId: 's1' }
@@ -35,10 +36,10 @@ function makeDb({ approved = true } = {}) {
       findUnique: async ({ where }) => (approved && where.classId_term.term === RELEASED_TERM ? { approvedAt: new Date() } : { approvedAt: null })
     },
     student: {
-      findFirst: async ({ where }) => [child, mate].find(s => where.parentId ? s.parentId === where.parentId && s.classId === where.classId : s.id === where.id) || null,
-      findUnique: async ({ where }) => [child, mate].find(s => s.id === where.id) || null,
+      findFirst: async ({ where }) => [child, mate, noclass].find(s => where.parentId ? s.parentId === where.parentId && s.classId === where.classId : s.id === where.id) || null,
+      findUnique: async ({ where }) => [child, mate, noclass].find(s => s.id === where.id) || null,
       findMany: async ({ where }) => {
-        const rows = where.parentId ? [child, mate].filter(s => s.parentId === where.parentId && s.classId === where.classId) : [child, mate];
+        const rows = where.parentId ? [child, mate, noclass].filter(s => s.parentId === where.parentId && s.classId === where.classId) : [child, mate];
         return rows.map(s => ({ ...s }));
       }
     },
@@ -109,4 +110,85 @@ test('family navigation points at report sheets and the broadsheet page blocks p
   const ai = fs.readFileSync('src/app/api/ai/broadsheet/route.ts', 'utf8');
   assert.match(ai, /await auth\(\)/);
   assert.match(ai, /Unauthorized/);
+});
+
+const attendanceCalendar = {
+  computeAttendanceSummary: ({ termStart, termEnd }) => ({ available: true, message: null, throughDate: termEnd,
+    schoolDaysOpened: 10, presentDays: 9, absentDays: 1, unmarkedDays: 0, termStart }),
+  dateKeyFromDate: d => d.toISOString().slice(0, 10),
+  dateKeyInNigeria: () => '2026-08-04',
+  dateKeyToUtcDate: k => new Date(`${k}T00:00:00Z`),
+  nextDateKeyUtcStart: k => new Date(`${k}T00:00:00Z`),
+  makeUnavailableAttendanceSummary: message => ({ available: false, message, throughDate: null,
+    schoolDaysOpened: 0, presentDays: 0, absentDays: 0, unmarkedDays: 0 })
+};
+function attendanceDb({ released = true } = {}) {
+  return {
+    student: {
+      findFirst: async ({ where }) => (where.parentId === 'par-1' && where.id === 'stu-child' ? { id: 'stu-child' } : null),
+      findUnique: async ({ where }) => (where.id === 'stu-child' ? { id: 'stu-child', classId: 'cls-1', parentId: 'par-1' }
+        : where.id === 'stu-noclass' ? { id: 'stu-noclass', classId: null, parentId: 'par-1' } : null)
+    },
+    reportRelease: { findFirst: async () => (released ? { term: RELEASED_TERM } : null) },
+    academicTerm: { findMany: async () => [{ name: 'Term 2', session: '- 2025', startDate: new Date('2025-01-06T00:00:00Z'), endDate: new Date('2025-04-04T00:00:00Z') }] },
+    calendarEvent: { findMany: async () => [] },
+    attendance: { findMany: async () => [] }
+  };
+}
+function attendanceApi(db) {
+  return load('src/app/api/attendance/summary/route.ts', {
+    'next/server': next,
+    '@/auth': { auth: async () => parentSession },
+    '@/lib/prisma': { prisma: db },
+    '@/lib/attendance-calendar': attendanceCalendar
+  });
+}
+const attendanceRequest = query => new Request(`https://ditmur.test/api/attendance/summary?${query}`, { method: 'GET' });
+
+test('family link without classId still opens the sheet via studentId fallback', async () => {
+  const api = apiFor(parentSession, makeDb());
+  const response = await api.GET(classRequest('studentId=stu-child&term=latest-approved'));
+  const json = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(json.data.term, RELEASED_TERM);
+  assert.equal(json.data.students[0].id, 'stu-child');
+});
+
+test('studentId fallback never crosses families or invents classes', async () => {
+  const api = apiFor(parentSession, makeDb());
+  const other = await api.GET(classRequest('studentId=stu-mate&term=latest-approved'));
+  assert.equal(other.status, 403);
+  const noClass = await api.GET(classRequest('studentId=stu-noclass&term=latest-approved'));
+  assert.equal(noClass.status, 400);
+  const noClassJson = await noClass.json();
+  assert.match(noClassJson.error, /assigned to a class/);
+});
+
+test('attendance summary resolves the latest-approved sentinel to real term dates', async () => {
+  const api = attendanceApi(attendanceDb());
+  const response = await api.GET(attendanceRequest('studentId=stu-child&term=latest-approved'));
+  const json = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(json.data.available, true);
+  assert.equal(json.data.message, null);
+});
+
+test('attendance summary before any release explains approval, not Configuration', async () => {
+  const api = attendanceApi(attendanceDb({ released: false }));
+  const response = await api.GET(attendanceRequest('studentId=stu-child&term=latest-approved'));
+  const json = await response.json();
+  assert.equal(json.data.available, false);
+  assert.match(json.data.message, /approved/);
+});
+
+test('report sheet uses the resolved term everywhere and drops the classId guard', () => {
+  const sheet = fs.readFileSync('src/components/ReportSheet.tsx', 'utf8');
+  assert.equal(sheet.includes('Class is required to open a report.'), false);
+  assert.match(sheet, /encodeURIComponent\(resolvedTerm\)/);
+  assert.equal(sheet.includes('uppercase text-center">{term}</p>'), false);
+  assert.match(sheet, /reportResumptionDate\(resolvedTerm \?\? term\)/);
+  const students = fs.readFileSync('src/app/students/page.tsx', 'utf8');
+  assert.match(students, /stu\.classId \? `\?classId=/);
+  const page = fs.readFileSync('src/app/reportsheet/[id]/page.tsx', 'utf8');
+  assert.match(page, /rawClassId !== 'null'/);
 });

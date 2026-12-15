@@ -30,7 +30,7 @@ type Student = { id: string; firstName: string; lastName: string; imageUrl: stri
   grades: Grade[]; skillRatings: { name: string; rating: number }[];
   reportComments: { teacherComment: string | null; headComment: string | null }[] };
 export type ClassReport = { students: Student[]; subjects: Subject[]; classInfo: { name: string } | null;
-  approved: boolean; canEditComments: boolean;
+  approved: boolean; canEditComments: boolean; term?: string;
   reportStatistics?: { totalStudents: number; subjectStats: Record<string, { average: number; positions: Record<string, number> }> } };
 type StudentStats = Student & { totalScore: number; average: number; subjectsTaken: number; subjectScores: Record<string, Grade>; position?: number };
 type ReportData = { student: StudentStats | undefined; classInfo: ClassReport['classInfo']; subjects: Subject[];
@@ -49,13 +49,17 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
   const isReadOnly = userRole !== 'STAFF' && userRole !== 'ADMIN';
 
   const [data, setData] = useState<ReportData | null>(null);
+  // 'latest-approved' is a server-side sentinel, never a display value: once the
+  // class report resolves, everything (header, attendance, resumption date,
+  // comment saves) uses the real term name returned by the API.
+  const [resolvedTerm, setResolvedTerm] = useState<string | null>(term === 'latest-approved' ? null : term);
   const [loading, setLoading] = useState(true);
   const [reportError, setReportError] = useState('');
   const [attendanceSummaryState, setAttendanceSummaryState] = useState<{
     key: string;
     data: AttendanceSummary;
   } | null>(null);
-  const attendanceSummaryKey = `${studentId}:${term}`;
+  const attendanceSummaryKey = `${studentId}:${resolvedTerm ?? ''}`;
   const attendanceSummary = bulk ? bulkAttendance : attendanceSummaryState?.key === attendanceSummaryKey ? attendanceSummaryState.data : null;
   const attendanceSummaryLoading = !attendanceSummary;
 
@@ -71,13 +75,18 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
 
   useEffect(() => {
     const fetchReportData = async () => {
-      if (!classId) { setReportError('Class is required to open a report.'); setLoading(false); return; }
       try {
-        const res = classReport ? null : await fetch(`/api/broadsheet/class?classId=${encodeURIComponent(classId)}&term=${encodeURIComponent(term)}`, { cache: 'no-store' });
+        // classId may be absent (family link for a ward, deep link): the API
+        // resolves the student's class server-side from studentId.
+        const query = new URLSearchParams({ term });
+        if (classId) query.set('classId', classId); else query.set('studentId', studentId);
+        const res = classReport ? null : await fetch(`/api/broadsheet/class?${query.toString()}`, { cache: 'no-store' });
         const result = classReport ? { success: true, data: classReport } : await res!.json();
 
         if ((res && !res.ok) || !result.success) { setReportError(result.error || 'Report unavailable'); return; }
         if (result.success) {
+          const reportedTerm = (result.data as ClassReport).term;
+          if (reportedTerm) setResolvedTerm(reportedTerm);
           const { students, subjects, classInfo, approved, canEditComments, reportStatistics } = result.data as ClassReport;
 
           const studentStats = students.map((stu: Student) => {
@@ -132,11 +141,13 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
   }, [studentId, classId, term, classReport]);
 
   useEffect(() => {
-    if (bulk) return;
+    // Wait for the real term name: asking for 'latest-approved' attendance would
+    // never match a Configuration term and would show a misleading dates error.
+    if (bulk || !resolvedTerm) return;
     let active = true;
     const refreshAttendanceSummary = async () => {
       try {
-        const response = await fetch(`/api/attendance/summary?studentId=${encodeURIComponent(studentId)}&term=${encodeURIComponent(term)}`, { cache: 'no-store' });
+        const response = await fetch(`/api/attendance/summary?studentId=${encodeURIComponent(studentId)}&term=${encodeURIComponent(resolvedTerm)}`, { cache: 'no-store' });
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || 'Attendance summary unavailable');
         if (active) setAttendanceSummaryState({ key: attendanceSummaryKey, data: result.data });
@@ -150,7 +161,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
     refreshAttendanceSummary();
     window.addEventListener('focus', refreshAttendanceSummary);
     return () => { active = false; window.removeEventListener('focus', refreshAttendanceSummary); };
-  }, [attendanceSummaryKey, session?.user?.id, studentId, term, bulk]);
+  }, [attendanceSummaryKey, session?.user?.id, studentId, resolvedTerm, bulk]);
 
   const handleGenerateComment = async () => {
     setIsGeneratingAI(true);
@@ -177,7 +188,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
     setSavingComments(true); setCommentMessage('');
     try {
       const response = await fetch('/api/report-comments', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ classId, studentId, term, teacherComment: draftComments.teacher, headComment: draftComments.head,
+        body: JSON.stringify({ classId, studentId, term: resolvedTerm ?? term, teacherComment: draftComments.teacher, headComment: draftComments.head,
           expectedTeacherComment: data.student.reportComments?.[0]?.teacherComment ?? null,
           expectedHeadComment: data.student.reportComments?.[0]?.headComment ?? null }) });
       const result = await response.json();
@@ -276,7 +287,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
             <button disabled={!!draftComments || savingComments} onClick={() => window.print()} className="disabled:opacity-50 flex items-center gap-2 bg-[#0033A0] text-white px-6 py-2 rounded-lg hover:bg-[#002277] shadow-sm font-bold">
               <Printer className="w-4 h-4" /> Print Reportsheet
             </button>
-            <ReportActions studentId={studentId} classId={classId} term={term} canSend={canEditComments} disabled={!!draftComments || savingComments} />
+            <ReportActions studentId={studentId} classId={classId} term={resolvedTerm ?? term} canSend={canEditComments} disabled={!!draftComments || savingComments} />
           </div>
         </div>}
 
@@ -294,7 +305,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
               </div>
             </div>
             <h2 className="report-print-title text-xl font-bold text-slate-900 uppercase mt-4 text-center">Academic Report Sheet</h2>
-            <p className="report-print-term text-sm font-bold text-slate-600 uppercase text-center">{term}</p>
+            <p className="report-print-term text-sm font-bold text-slate-600 uppercase text-center">{resolvedTerm ?? ''}</p>
           </div>
 
           <div className="report-print-meta grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 text-sm border border-slate-200 p-4 rounded-lg bg-slate-50">
@@ -418,7 +429,7 @@ export default function ReportSheet({ studentId, classId, term, bulk = false, cl
               <button type="button" onClick={saveComments} disabled={!draftComments || savingComments} className="rounded-lg bg-blue-800 text-white px-4 py-2 font-bold disabled:opacity-50">{savingComments ? 'Saving…' : 'Save Comments'}</button>
               {commentMessage && <p role="status" className="text-sm text-slate-700">{commentMessage}</p>}
             </div>}
-            <p className="mt-6"><span className="font-bold text-slate-800">Resumption Date:</span> {reportResumptionDate(term)}</p>
+            <p className="mt-6"><span className="font-bold text-slate-800">Resumption Date:</span> {reportResumptionDate(resolvedTerm ?? term)}</p>
           </div>
 
         </div>

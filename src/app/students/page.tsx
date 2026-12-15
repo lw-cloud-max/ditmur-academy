@@ -312,7 +312,7 @@ export default function StudentsPage() {
                 </div>
                 <div className="p-4 bg-slate-50 border-t border-slate-100">
                   <Link 
-                    href={`/reportsheet/${encodeURIComponent(stu.id)}?classId=${stu.classId}`}
+                    href={`/reportsheet/${encodeURIComponent(stu.id)}${stu.classId ? `?classId=${encodeURIComponent(stu.classId)}` : ''}`}
                     className="w-full py-2.5 bg-[#0033A0] hover:bg-[#002277] text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-colors"
                   >
                     View Academic Results <ArrowRight className="w-4 h-4" />

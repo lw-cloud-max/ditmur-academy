@@ -10,7 +10,28 @@ export async function GET(req: Request) {
     const session = await auth();
     if (!session?.user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     const { searchParams } = new URL(req.url);
-    const classId = searchParams.get('classId');
+    let classId = searchParams.get('classId');
+    const studentIdParam = searchParams.get('studentId');
+    // Report-sheet links may carry only the student: resolve their class here so
+    // a missing/stale classId never blocks a family from opening the sheet.
+    if (!classId && studentIdParam) {
+      const role0 = session.user.role;
+      if (!['STUDENT', 'PARENT', 'STAFF', 'ADMIN'].includes(role0)) {
+        return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+      }
+      const target = await prisma.student.findUnique({ where: { id: studentIdParam }, select: { classId: true, parentId: true } });
+      if (!target) return NextResponse.json({ success: false, error: 'Student not found' }, { status: 404 });
+      if (role0 === 'STUDENT' && session.user.id !== studentIdParam) {
+        return NextResponse.json({ success: false, error: 'Report not available for this account' }, { status: 403 });
+      }
+      if (role0 === 'PARENT' && target.parentId !== session.user.id) {
+        return NextResponse.json({ success: false, error: 'Report not available for this family' }, { status: 403 });
+      }
+      if (!target.classId) {
+        return NextResponse.json({ success: false, error: 'This student has not been assigned to a class yet, so no report sheet exists.' }, { status: 400 });
+      }
+      classId = target.classId;
+    }
     let term = (searchParams.get('term') || LEGACY_TERM).trim();
     if (!classId || term.length < 3 || term.length > 120) {
       return NextResponse.json({ success: false, error: 'Class and term required' }, { status: 400 });
