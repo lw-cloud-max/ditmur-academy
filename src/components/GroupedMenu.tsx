@@ -33,7 +33,10 @@ export const isCurrentPath = (pathname: string, path: string) =>
   pathname === path || pathname.startsWith(`${path}/`) ||
   (path === '/broadsheet' && pathname.startsWith('/reportsheet/')) ||
   (path === '/parents' && pathname.startsWith('/parent-reconciliation'));
-export function groupForPath(path: string): Group { return PATH_GROUP[path] || 'Account & Support'; }
+export function groupForPath(path: string): Group {
+  if (path.startsWith('/reportsheet')) return 'Learning & Assessment';
+  return PATH_GROUP[path] || 'Account & Support';
+}
 
 export default function GroupedMenu({ items, pathname, onNavigate, idPrefix }: {
   items: MenuItem[]; pathname: string; onNavigate?: () => void; idPrefix: string;
