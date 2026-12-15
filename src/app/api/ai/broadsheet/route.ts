@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
+import { auth } from '@/auth';
 
 export async function POST(req: Request) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     const { studentName, totalScore, finalGrade } = await req.json();
     if (!studentName) return NextResponse.json({ success: false, error: 'Student data required' }, { status: 400 });
 
