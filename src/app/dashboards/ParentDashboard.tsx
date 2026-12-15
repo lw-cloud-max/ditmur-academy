@@ -67,7 +67,11 @@ export default function ParentDashboard({ parentId }: { parentId: string }) {
                     <p className="font-bold text-slate-900">{stu.firstName} {stu.lastName}</p>
                     <p className="text-xs font-bold text-slate-500 mt-0.5">{stu.class?.name || 'Unassigned'} • {stu.id}</p>
                   </div>
-                  <Link href="/broadsheet" className="p-2 bg-white text-blue-600 rounded-lg shadow-sm border border-slate-200 hover:text-white hover:bg-[#0033A0]">
+                  <Link
+                    href={`/reportsheet/${encodeURIComponent(stu.id)}${stu.class?.id ? `?classId=${encodeURIComponent(stu.class.id)}` : ''}`}
+                    aria-label={`Open ${stu.firstName}'s report sheet`}
+                    className="p-2 bg-white text-blue-600 rounded-lg shadow-sm border border-slate-200 hover:text-white hover:bg-[#0033A0]"
+                  >
                     <GraduationCap className="w-4 h-4" />
                   </Link>
                 </div>

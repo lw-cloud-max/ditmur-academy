@@ -11,9 +11,18 @@ export async function GET(req: Request) {
     if (!session?.user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     const { searchParams } = new URL(req.url);
     const classId = searchParams.get('classId');
-    const term = (searchParams.get('term') || LEGACY_TERM).trim();
+    let term = (searchParams.get('term') || LEGACY_TERM).trim();
     if (!classId || term.length < 3 || term.length > 120) {
       return NextResponse.json({ success: false, error: 'Class and term required' }, { status: 400 });
+    }
+    // Family report-sheet links use this sentinel so they always open the most
+    // recently approved term without the parent choosing (or seeing) a list.
+    if (term === 'latest-approved') {
+      const released = await prisma.reportRelease.findFirst({
+        where: { classId, approvedAt: { not: null } }, orderBy: { approvedAt: 'desc' }, select: { term: true }
+      });
+      if (!released) return NextResponse.json({ success: false, error: 'Results for this class are awaiting approval' }, { status: 403 });
+      term = released.term;
     }
     const role = session.user.role;
     const isStaff = role === 'STAFF' || role === 'ADMIN';
