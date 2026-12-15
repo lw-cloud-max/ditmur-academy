@@ -20,9 +20,23 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const studentId = searchParams.get('studentId')?.trim() || '';
-    const termLabel = searchParams.get('term')?.trim() || '';
+    let termLabel = searchParams.get('term')?.trim() || '';
     if (!studentId || studentId.length > 150 || termLabel.length < 3 || termLabel.length > 120) {
       return NextResponse.json({ success: false, error: 'Student and term are required' }, { status: 400, headers: noStore });
+    }
+    // Report sheets opened from family links use this sentinel; resolve it the
+    // same way the class report does so term dates are found in Configuration.
+    if (termLabel === 'latest-approved') {
+      const linked = await prisma.student.findUnique({ where: { id: studentId }, select: { classId: true } });
+      const released = linked?.classId ? await prisma.reportRelease.findFirst({
+        where: { classId: linked.classId, approvedAt: { not: null } }, orderBy: { approvedAt: 'desc' }, select: { term: true }
+      }) : null;
+      if (!released) {
+        return NextResponse.json({ success: true, data: makeUnavailableAttendanceSummary(
+          'Attendance totals appear once results for this class are approved.'
+        ) }, { headers: noStore });
+      }
+      termLabel = released.term;
     }
     if (role === 'STUDENT' && session.user.id !== studentId) {
       return NextResponse.json({ success: false, error: 'Attendance not available for this account' }, { status: 403, headers: noStore });

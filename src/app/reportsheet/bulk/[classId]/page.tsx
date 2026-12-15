@@ -85,7 +85,7 @@ export default function BulkReports() {
     <div className="bulk-controls space-y-3 rounded-xl bg-white p-5 border border-slate-200">
       <Link href="/broadsheet" className="text-blue-800 font-bold">← Back to Broadsheet</Link>
       <h1 className="text-xl font-bold">All individual report sheets</h1>
-      <p>{data?.report.classInfo?.name || ''} · {term}</p>
+      <p>{data?.report.classInfo?.name || ''} · {data?.report.term || term}</p>
       <p className="text-sm text-slate-600">To download one file, choose Save as PDF in the print dialog. Reports contain private student information.</p>
       <p className="text-sm text-slate-600">Comments are generated from each student’s average unless saved edits exist. Save any edits before printing.</p>
       <button disabled={!data || data.key !== key || !data.report.students.length || printing} onClick={printAll} className="rounded-lg bg-blue-800 text-white px-4 py-2 font-bold disabled:opacity-50">{printing ? 'Preparing…' : 'Print / Save all as PDF'}</button>
