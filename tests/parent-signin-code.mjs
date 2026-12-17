@@ -231,3 +231,11 @@ test('route guard keeps the sign-in code endpoint public while other APIs stay l
   assert.equal(locked.status, 401);
   assert.match(locked.body.error, /Please sign in/);
 });
+
+test('login form releases the submit button after requesting a code', () => {
+  const form = fs.readFileSync('src/app/login/LoginForm.tsx', 'utf8');
+  // The code-request branch must clear the authenticating state in its finally,
+  // otherwise the button stays disabled on "Authenticating…" forever.
+  assert.match(form, /setCodeSending\(false\);[\s\S]{0,400}?setLoading\(false\);/);
+  assert.match(form, /Enter the six-digit code from your email, then sign in\./);
+});
