@@ -67,10 +67,19 @@ export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: b
           setError(cause instanceof Error ? cause.message : 'Could not request a sign-in code right now.');
         } finally {
           setCodeSending(false);
+          // Requesting a code is not authenticating: release the submit button
+          // so the parent can enter the code and sign in. Without this the
+          // button stays stuck on "Authenticating…" after the code is sent.
+          setLoading(false);
         }
         return;
       }
       const code = (formData.get('code') as string | null)?.trim() || '';
+      if (!code) {
+        setLoading(false);
+        setError('Enter the six-digit code from your email, then sign in.');
+        return;
+      }
       setLoading(true); setError('');
       try {
         const res = await signIn('parent-code', { email, code, redirect: false });
