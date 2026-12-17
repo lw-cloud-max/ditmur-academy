@@ -29,6 +29,7 @@ function authHandler(prisma) {
     'next-auth/providers/google': config => ({ id: 'google', ...config }),
     '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async () => { throw Error('Unexpected Google account lookup'); } },
     '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null },
+    '@/lib/normalize-email': { normalizeEmail: v => (typeof v === 'string' && v.trim() ? v.trim().toLowerCase() : null), maskEmail: v => { const s = typeof v === 'string' ? v.trim().toLowerCase() : ''; const at = s.lastIndexOf('@'); return at < 1 ? 'unknown' : `${s[0]}***@${s.slice(at + 1)}`; } },
     '@/lib/prisma': { prisma }, '@/lib/passwords': passwords
   });
   return options.providers[0].authorize;

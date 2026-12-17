@@ -22,6 +22,7 @@ export default function EmailCenterPage() {
   const [newsletterConsent, setNewsletterConsent] = useState(false);
   const [newsletterSending, setNewsletterSending] = useState(false);
   const [campaignId, setCampaignId] = useState('');
+  const [resumeState, setResumeState] = useState<{ resumeFrom: number } | null>(null);
   const [newsletterResult, setNewsletterResult] = useState('');
   const [error, setError] = useState('');
   const [testAttachment, setTestAttachment] = useState<{ filename: string; content: string } | null>(null);
@@ -105,21 +106,39 @@ export default function EmailCenterPage() {
     finally { setTestSending(false); }
   };
 
-  const sendNewsletter = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const sendNewsletter = async (event?: React.FormEvent, startFrom = 0, skipConfirm = false) => {
+    event?.preventDefault();
     if (!config?.newsletterEnabled || !audience?.uniqueRecipients || !newsletterSubject.trim() || !newsletterText.trim() || !newsletterConsent || newsletterSending) return;
     const nextCampaignId = campaignId || crypto.randomUUID();
-    if (!window.confirm(`Send this school newsletter to ${audience.uniqueRecipients} unique Parent email address(es)?${selectedClassIds.length ? `\nScope: ${selectedClassIds.length} selected class(es) only` : '\nScope: whole school — every active Parent email'}\n\nSubject: ${newsletterSubject.trim()}${newsletterAttachment ? `\nAttachment: ${newsletterAttachment.filename} — sent one recipient at a time, not as a batch` : ''}\n\nResend acceptance is not proof of inbox delivery. If the result is unknown, check Resend logs before retrying.`)) return;
-    setCampaignId(nextCampaignId); setNewsletterSending(true); setNewsletterResult(''); setError('');
+    if (!skipConfirm && !window.confirm(`Send this school newsletter to ${audience.uniqueRecipients} unique Parent email address(es)?${selectedClassIds.length ? `\nScope: ${selectedClassIds.length} selected class(es) only` : '\nScope: whole school — every active Parent email'}\n\nSubject: ${newsletterSubject.trim()}${newsletterAttachment ? `\nAttachment: ${newsletterAttachment.filename} — sent one recipient at a time, not as a batch` : ''}\n\nResend acceptance is not proof of inbox delivery. If the result is unknown, check Resend logs before retrying.`)) return;
+    setCampaignId(nextCampaignId); setNewsletterSending(true); setNewsletterResult(skipConfirm ? `Resuming send from recipient ${startFrom + 1}…` : ''); setError('');
     try {
-      const response = await fetch('/api/email/newsletter', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subject: newsletterSubject, text: newsletterText, expectedRecipientCount: audience.uniqueRecipients,
-          campaignId: nextCampaignId, consent: true, confirmed: true, classIds: selectedClassIds,
-          ...(newsletterAttachment ? { attachment: newsletterAttachment, expectedAudienceFingerprint: audience.audienceFingerprint } : {}) }) });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Newsletter send failed. Check Resend logs before retrying.');
-      setNewsletterResult(result.message || 'Accepted by Resend. Check email delivery reports.');
-      setNewsletterSubject(''); setNewsletterText(''); setNewsletterConsent(false); setCampaignId(''); setNewsletterAttachment(null);
+      // Attachment campaigns may stop at a time budget or a refused recipient;
+      // the same campaign id plus per-recipient keys make continuing safe, so
+      // budget stops re-post automatically and refusals offer a Resume button.
+      let resumeFrom = startFrom;
+      for (;;) {
+        const response = await fetch('/api/email/newsletter', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subject: newsletterSubject, text: newsletterText, expectedRecipientCount: audience.uniqueRecipients,
+            campaignId: nextCampaignId, consent: true, confirmed: true, classIds: selectedClassIds,
+            ...(resumeFrom ? { resumeFrom } : {}),
+            ...(newsletterAttachment ? { attachment: newsletterAttachment, expectedAudienceFingerprint: audience.audienceFingerprint } : {}) }) });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          const stopAt = typeof result?.data?.resumeFrom === 'number' ? result.data.resumeFrom : null;
+          if (stopAt !== null) setResumeState({ resumeFrom: stopAt });
+          throw new Error(result.error || 'Newsletter send failed. Check Resend logs before retrying.');
+        }
+        if (result.resume) {
+          resumeFrom = typeof result?.data?.resumeFrom === 'number' ? result.data.resumeFrom : result.accepted;
+          setNewsletterResult(`Sending… ${result.accepted} of ${result.total} accepted so far. Continuing automatically.`);
+          await new Promise(resolve => setTimeout(resolve, 1200));
+          continue;
+        }
+        setNewsletterResult(result.message || 'Accepted by Resend. Check email delivery reports.');
+        setNewsletterSubject(''); setNewsletterText(''); setNewsletterConsent(false); setCampaignId(''); setNewsletterAttachment(null); setResumeState(null);
+        break;
+      }
       await refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Newsletter outcome may be unknown. Check Resend logs before retrying.'); }
     finally { setNewsletterSending(false); }
@@ -133,6 +152,12 @@ export default function EmailCenterPage() {
     <header><h1 className="flex items-center gap-2 text-2xl font-black text-slate-900"><Mail className="text-blue-700" /> Email Center</h1>
       <p className="mt-1 text-sm text-slate-600">Resend is used only after a super-admin action. No automatic emails are sent by grades or attendance.</p></header>
     {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>}
+    {error && resumeState && campaignId && (
+      <button type="button" onClick={() => { const from = resumeState.resumeFrom; void sendNewsletter(undefined, from, true); }}
+        className="rounded-lg bg-[#0033A0] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#002277]">
+        Resume send from recipient {resumeState.resumeFrom + 1} (same campaign — no duplicates)
+      </button>
+    )}
     {testResult && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"><CheckCircle2 className="mr-2 inline h-5 w-5" />{testResult}</p>}
     {newsletterResult && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"><CheckCircle2 className="mr-2 inline h-5 w-5" />{newsletterResult}</p>}
 

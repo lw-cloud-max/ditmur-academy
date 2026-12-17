@@ -3,7 +3,7 @@ import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import { isSuperAdmin } from '@/lib/permissions';
 import { getResendMailConfig, isValidEmailAddress, sendResendBatch, sendResendEmail, type ResendEmail } from '@/lib/resend-mail';
-import { ATTACHMENT_RECIPIENT_CHUNK, newsletterAudienceFingerprint, parseNewsletterAttachment, recipientIdempotencyKey } from '@/lib/newsletter-attachment';
+import { newsletterAudienceFingerprint, parseNewsletterAttachment, recipientIdempotencyKey } from '@/lib/newsletter-attachment';
 import { acquireNewsletterSendLock, getActiveNewsletterLock, newsletterLockId, releaseNewsletterSendLock } from '@/lib/send-lock';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,10 @@ async function getAudience(classIds: string[] = []): Promise<Audience> {
     const key = email.toLowerCase();
     if (!unique.has(key)) unique.set(key, email);
   }
-  return { emails: Array.from(unique.values()), activeParentRecords: parents.length,
+  // Deterministic order matters: resumable attachment sends address recipients
+  // by index offset across separate requests, so the list must never shuffle.
+  const emails = Array.from(unique.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([, original]) => original);
+  return { emails, activeParentRecords: parents.length,
     missingEmails, duplicateEmails: Math.max(0, parents.length - missingEmails - unique.size) };
 }
 function maskEmail(email: string) {
@@ -144,28 +147,43 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: false, error: 'The recipient list changed since it was reviewed. Reload the audience, confirm the check code, and try again.',
           data: { uniqueRecipients: audience.emails.length, audienceFingerprint: fingerprint } }, { status: 409, headers: noStore });
       }
+      // Resend refuses bursts above ~2 requests/second per key, and a serverless
+      // function must not run for minutes. Send sequentially at a safe pace,
+      // stop at a time budget, and let the caller resume where this call left
+      // off. Per-recipient idempotency keys keep every resume duplicate-free.
+      const paceMs = Math.max(0, Number(process.env.RESEND_PACE_MS ?? 450));
+      const rawBudget = Number(process.env.RESEND_SEND_BUDGET_MS);
+      const budgetMs = Number.isFinite(rawBudget) && rawBudget > 0 ? Math.max(250, rawBudget) : 6000;
+      const resumeFrom = typeof body.resumeFrom === 'number' && Number.isInteger(body.resumeFrom) && body.resumeFrom > 0
+        ? Math.min(body.resumeFrom, audience.emails.length) : 0;
+      const deadline = Date.now() + budgetMs;
       let attachmentAccepted = 0;
-      for (let start = 0; start < audience.emails.length; start += ATTACHMENT_RECIPIENT_CHUNK) {
-        const chunk = audience.emails.slice(start, start + ATTACHMENT_RECIPIENT_CHUNK);
-        const results = await Promise.all(chunk.map(to => sendResendEmail({
-          from: config.from!, to: [to], subject, text: message, html: htmlMessage,
+      for (let index = resumeFrom; index < audience.emails.length; index += 1) {
+        if (index > resumeFrom && paceMs > 0) await new Promise(resolve => setTimeout(resolve, paceMs));
+        const recipient = audience.emails[index];
+        const result = await sendResendEmail({
+          from: config.from!, to: [recipient], subject, text: message, html: htmlMessage,
           ...(config.replyTo ? { reply_to: config.replyTo } : {}),
           attachments: [{ filename: attachment.filename, content: attachment.content }]
-        }, recipientIdempotencyKey(campaignId, to))));
-        let firstFailure: { index: number; result: (typeof results)[number] } | null = null;
-        for (const [index, result] of results.entries()) {
-          if (result.success) { attachmentAccepted += 1; continue; }
-          if (!firstFailure) firstFailure = { index, result };
-        }
-        if (firstFailure) {
-          return NextResponse.json({ success: false, status: firstFailure.result.status, partial: attachmentAccepted > 0,
-            accepted: attachmentAccepted, total: audience.emails.length,
-            error: `${firstFailure.result.error || 'Resend did not confirm an attachment email.'} The attachment send stopped at recipient ${start + firstFailure.index + 1} of ${audience.emails.length}. Per-recipient safety keys mean retrying this campaign will not duplicate accepted emails; check Resend logs first.` },
+        }, recipientIdempotencyKey(campaignId, recipient));
+        if (!result.success) {
+          const acceptedSoFar = resumeFrom + attachmentAccepted;
+          return NextResponse.json({ success: false, status: result.status, partial: acceptedSoFar > 0,
+            accepted: acceptedSoFar, total: audience.emails.length, data: { resumeFrom: acceptedSoFar },
+            error: `${result.error || 'Resend did not confirm an attachment email.'} The attachment send stopped at recipient ${index + 1} of ${audience.emails.length}. Per-recipient safety keys mean resuming this campaign will not duplicate accepted emails; check Resend logs first.` },
             { status: 502, headers: noStore });
         }
+        attachmentAccepted += 1;
+        if (Date.now() > deadline && index + 1 < audience.emails.length) {
+          const acceptedSoFar = resumeFrom + attachmentAccepted;
+          return NextResponse.json({ success: true, resume: true, accepted: acceptedSoFar, total: audience.emails.length,
+            data: { resumeFrom: acceptedSoFar, withAttachment: true, scopeClassIds: classIds },
+            message: `Resend accepted ${acceptedSoFar} of ${audience.emails.length} attachment email(s) so far. The send continues from recipient ${acceptedSoFar + 1} with the same campaign id.` }, { headers: noStore });
+        }
       }
-      return NextResponse.json({ success: true, data: { accepted: attachmentAccepted, total: audience.emails.length, withAttachment: true, scopeClassIds: classIds },
-        message: `Resend accepted ${attachmentAccepted} of ${audience.emails.length} attachment email(s). Acceptance is not proof of inbox delivery; check Resend logs.` }, { headers: noStore });
+      const acceptedTotal = resumeFrom + attachmentAccepted;
+      return NextResponse.json({ success: true, data: { accepted: acceptedTotal, total: audience.emails.length, withAttachment: true, scopeClassIds: classIds },
+        message: `Resend accepted ${acceptedTotal} of ${audience.emails.length} attachment email(s). Acceptance is not proof of inbox delivery; check Resend logs.` }, { headers: noStore });
     }
     let accepted = 0;
     for (let start = 0, batchNumber = 0; start < audience.emails.length; start += BATCH_SIZE, batchNumber += 1) {

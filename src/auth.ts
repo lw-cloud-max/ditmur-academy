@@ -4,6 +4,7 @@ import GoogleProvider from 'next-auth/providers/google';
 import { prisma } from '@/lib/prisma';
 import { checkPassword, hashPassword, isKnownDemoPassword } from '@/lib/passwords';
 import { findUniqueStaffOrParentByEmail } from '@/lib/email-account-lookup';
+import { maskEmail } from '@/lib/normalize-email';
 import { consumeParentSigninCode } from '@/lib/parent-signin-code';
 
 const googleClientId = process.env.AUTH_GOOGLE_ID?.trim();
@@ -112,7 +113,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (!isVerifiedGoogleProfile(profile) || !user.email) return false;
       // Only link to exactly one existing active Staff or Parent account. No
       // student or environment-managed super-admin account is eligible.
-      return !!(await findUniqueStaffOrParentByEmail(user.email));
+      const match = await findUniqueStaffOrParentByEmail(user.email);
+      if (!match) {
+        // Masked on purpose: server logs can tell whether the Google email
+        // matched no record or several duplicate parent rows, without ever
+        // exposing the address in the browser or in API payloads.
+        console.warn('Google sign-in blocked: no unique active Staff/Parent record for', maskEmail(user.email));
+      }
+      return !!match;
     },
     async jwt({ token, user, account, profile }) {
       if (account?.provider === 'google') {
