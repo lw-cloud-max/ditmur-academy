@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getResendMailConfig, sendResendEmail } from '@/lib/resend-mail';
 import { allowParentSigninCodeRequest, requestParentSigninCode } from '@/lib/parent-signin-code';
+import { maskEmail } from '@/lib/normalize-email';
 
 export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'private, no-store, max-age=0' };
@@ -31,12 +32,16 @@ export async function POST(req: Request) {
     if (result.sent && result.code && result.email) {
       const text = `Your Ditmur Academy parent sign-in code is: ${result.code}\n\nIt expires in 10 minutes and can be used once. If you did not request it, ignore this email; your account stays safe.\n\nDitmur Academy — Cultivating Excellence and Discipline.`;
       const send = await sendResendEmail({
-        from: config.from, to: [result.email], subject: 'Your Ditmur Academy sign-in code', text,
+        from: config.fromCodes || config.from!, to: [result.email], subject: 'Your Ditmur Academy sign-in code', text,
         ...(config.replyTo ? { reply_to: config.replyTo } : {})
         // Keyed to the 60s cooldown window so two serverless instances cannot
         // deliver the same code email twice.
       }, `ditmur-parent-code-${result.parentId}-${Math.floor(Date.now() / 60_000)}`);
-      if (!send.success) console.error('Parent sign-in code email not accepted:', send.status);
+      if (!send.success) console.error('Parent sign-in code email not accepted:', send.status, 'for', maskEmail(result.email));
+    } else if (result.reason !== 'cooldown') {
+      // The HTTP response stays generic by design so the endpoint cannot
+      // enumerate parent emails; the masked log is the office's diagnostic.
+      console.warn(`Parent sign-in code not sent (${result.reason}) for`, maskEmail(email));
     }
     return NextResponse.json({ success: true, message: GENERIC_MESSAGE }, { headers: noStore });
   } catch (error) {

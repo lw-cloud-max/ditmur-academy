@@ -13,6 +13,7 @@ function load(path, session, prisma) {
     '@/auth': { auth: async () => session },
     '@/lib/prisma': { prisma },
     '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null },
+    '@/lib/normalize-email': { normalizeEmail: v => (typeof v === 'string' && v.trim() ? v.trim().toLowerCase() : null), maskEmail: v => { const s = typeof v === 'string' ? v.trim().toLowerCase() : ''; const at = s.lastIndexOf('@'); return at < 1 ? 'unknown' : `${s[0]}***@${s.slice(at + 1)}`; } },
     '@/lib/permissions': null,
     '@/lib/passwords': null,
     crypto: require('node:crypto')

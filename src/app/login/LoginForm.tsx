@@ -7,7 +7,7 @@ import { getProviders, signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-const oauthErrorMessage = 'Google sign-in could not be verified or matched to one unique school staff or parent account. Try your school email and password or contact the school administrator.';
+const oauthErrorMessage = 'Google sign-in could not be verified or matched to one unique school staff or parent account. If this email is on more than one portal record, the school office can merge them. Meanwhile use “Email me a sign-in code” on the Parent tab, or your password.';
 
 export default function LoginForm({ hasOAuthError = false }: { hasOAuthError?: boolean }) {
   const router = useRouter();

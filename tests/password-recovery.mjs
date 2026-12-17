@@ -243,7 +243,8 @@ test('Google sign-in accepts only a verified Google email with one local staff o
     '@/lib/prisma': { prisma: {} },
     '@/lib/passwords': { checkPassword: async () => ({ valid: false, upgrade: false }), hashPassword: async value => value, isKnownDemoPassword: () => false },
     '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async email => email.toLowerCase() === 'staff@example.com' ? localAccount : null },
-    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null }
+    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null },
+    '@/lib/normalize-email': normalize
   });
   assert.equal(typeof authModule.auth, 'function');
   assert.ok(config.providers.some(provider => provider.id === 'google'));
@@ -267,7 +268,8 @@ test('Google provider is absent until both private credentials are configured', 
     '@/lib/prisma': { prisma: {} },
     '@/lib/passwords': { checkPassword: async () => ({ valid: false, upgrade: false }), hashPassword: async value => value, isKnownDemoPassword: () => false },
     '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async () => null },
-    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null }
+    '@/lib/parent-signin-code': { consumeParentSigninCode: async () => null },
+    '@/lib/normalize-email': normalize
   });
   assert.deepEqual(config.providers.map(provider => provider.id), ['credentials', 'parent-code']);
 }));

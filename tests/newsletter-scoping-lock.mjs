@@ -192,7 +192,10 @@ test('lock is taken per scope, released after success and after partial failure'
     const partialJson = await partial.json();
     assert.equal(partial.status, 502);
     assert.equal(partialJson.partial, true);
-    assert.equal(partialJson.accepted, 2);
+    // Sequential send stops at the first refusal, so exactly the recipients
+    // before it were accepted — and the resume offset points past them.
+    assert.equal(partialJson.accepted, 1);
+    assert.equal(partialJson.data.resumeFrom, 1);
     assert.equal(lock.rows.length, 0);
   } finally { global.fetch = originalFetch; }
 }));

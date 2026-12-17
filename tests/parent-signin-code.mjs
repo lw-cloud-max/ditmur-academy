@@ -24,7 +24,8 @@ const next = { NextResponse: { json: (body, init) => Response.json(body, init) }
 const route = () => load('src/app/api/parent-signin-code/route.ts', {
   'next/server': next,
   '@/lib/resend-mail': mail,
-  '@/lib/parent-signin-code': lib
+  '@/lib/parent-signin-code': lib,
+  '@/lib/normalize-email': normalize
 });
 let capturedAuthConfig = null;
 const loadAuth = () => load('src/auth.ts', {
@@ -34,7 +35,8 @@ const loadAuth = () => load('src/auth.ts', {
   '@/lib/prisma': prismaProxy,
   '@/lib/passwords': { checkPassword: async () => ({ valid: false }), hashPassword: async () => 'h', isKnownDemoPassword: () => true },
   '@/lib/email-account-lookup': { findUniqueStaffOrParentByEmail: async () => null },
-  '@/lib/parent-signin-code': lib
+  '@/lib/parent-signin-code': lib,
+  '@/lib/normalize-email': normalize
 });
 
 function makeDb(parents) {
@@ -211,4 +213,21 @@ test('login form offers the code path and schema plus migration exist', () => {
   assert.match(schema, /signinCodes\s+ParentSigninCode\[\]/);
   const migrations = fs.readdirSync('prisma/migrations');
   assert.ok(migrations.some(name => name.includes('parent_signin_codes')));
+});
+
+test('route guard keeps the sign-in code endpoint public while other APIs stay locked', async () => {
+  const proxyMod = load('src/proxy.ts', {
+    'next/server': { NextResponse: { next: () => ({ kind: 'next' }), json: (body, init) => ({ kind: 'json', status: init?.status, body }), redirect: url => ({ kind: 'redirect', url: String(url) }) } },
+    '@/auth': { auth: async () => null },
+    '@/lib/prisma': { prisma: {} }
+  });
+  const requestFor = pathname => ({ nextUrl: { pathname }, method: 'POST', url: `https://ditmur.test${pathname}` });
+  const code = await proxyMod.proxy(requestFor('/api/parent-signin-code'));
+  assert.equal(code.kind, 'next');
+  const loginPage = await proxyMod.proxy(requestFor('/login'));
+  assert.equal(loginPage.kind, 'next');
+  const locked = await proxyMod.proxy(requestFor('/api/students'));
+  assert.equal(locked.kind, 'json');
+  assert.equal(locked.status, 401);
+  assert.match(locked.body.error, /Please sign in/);
 });
