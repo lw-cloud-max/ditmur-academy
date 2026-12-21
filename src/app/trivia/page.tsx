@@ -1,148 +1,160 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { Lightbulb, Quote, Send, Loader2, Sparkles, CheckCircle2, Trophy, Clock, BrainCircuit, Shield } from 'lucide-react';
+
+type ServerQuestion = { q: string; options: string[] };
+type Broadcast = { id: string; subject: string; fact: string; quote: string; questions: ServerQuestion[];
+  questionCount: number; createdAt: string; attempt: { score: number; total: number } | null };
+type Preview = { fact: string; quote: string; questions: { q: string; options: string[]; answer: number }[] };
+
+const SUBJECTS = [
+  { value: 'Science', label: 'Science & Nature' },
+  { value: 'History', label: 'World History' },
+  { value: 'Literature', label: 'Literature & Arts' },
+  { value: 'Mathematics', label: 'Mathematics' },
+  { value: 'Geography', label: 'Geography' }
+];
+const QUIZ_SECONDS = 60;
+
+function shuffled<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
 export default function TriviaPage() {
   const { data: session } = useSession();
   const userRole = session?.user?.role;
   const isStudent = userRole === 'STUDENT';
+  const isStaff = userRole === 'STAFF' || userRole === 'ADMIN';
 
-  // --- ADMIN STATE ---
+  // --- SHARED ---
+  const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
+  const [loadingBroadcast, setLoadingBroadcast] = useState(true);
+
+  // --- TEACHER STATE ---
   const [subject, setSubject] = useState('Science');
   const [generating, setGenerating] = useState(false);
-  const [trivia, setTrivia] = useState<{fact: string, quote: string} | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [broadcasting, setBroadcasting] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [teacherError, setTeacherError] = useState('');
 
   // --- STUDENT STATE ---
-  const [quizStarted, setQuizStarted] = useState(false);
+  const [challenge, setChallenge] = useState<{ q: string; options: string[]; original: number[] }[] | null>(null);
   const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [score, setScore] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(60); // 60 seconds for 10 questions
-  const [quizFinished, setQuizFinished] = useState(false);
-  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
+  const [answers, setAnswers] = useState<number[]>([]);
+  const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [timeLeft, setTimeLeft] = useState(QUIZ_SECONDS);
+  const [phase, setPhase] = useState<'idle' | 'running' | 'submitting' | 'result'>('idle');
+  const [result, setResult] = useState<{ score: number; total: number; best: number; perfect: boolean } | null>(null);
 
-  // Mock AI Generated Quiz Questions
-  const quizQuestions = [
-    {
-      q: "What is the capital of Nigeria?",
-      options: ["Lagos", "Abuja", "Kano", "Port Harcourt"],
-      answer: 1
-    },
-    {
-      q: "Which planet is known as the Red Planet?",
-      options: ["Venus", "Mars", "Jupiter", "Saturn"],
-      answer: 1
-    },
-    {
-      q: "What is the chemical symbol for Gold?",
-      options: ["Ag", "Go", "Au", "Gd"],
-      answer: 2
-    },
-    {
-      q: "Who wrote 'Things Fall Apart'?",
-      options: ["Wole Soyinka", "Chimamanda Ngozi Adichie", "Chinua Achebe", "Buchi Emecheta"],
-      answer: 2
-    },
-    {
-      q: "What is the largest organ in the human body?",
-      options: ["Heart", "Brain", "Liver", "Skin"],
-      answer: 3
-    },
-    {
-      q: "What is the hardest natural substance on Earth?",
-      options: ["Gold", "Iron", "Diamond", "Platinum"],
-      answer: 2
-    },
-    {
-      q: "Who painted the Mona Lisa?",
-      options: ["Vincent van Gogh", "Pablo Picasso", "Leonardo da Vinci", "Claude Monet"],
-      answer: 2
-    },
-    {
-      q: "Which element is said to keep bones strong?",
-      options: ["Iron", "Calcium", "Potassium", "Zinc"],
-      answer: 1
-    },
-    {
-      q: "What is the longest river in the world?",
-      options: ["Amazon River", "Nile River", "Yangtze River", "Mississippi River"],
-      answer: 1
-    },
-    {
-      q: "How many continents are there in the world?",
-      options: ["5", "6", "7", "8"],
-      answer: 2
-    }
-  ];
-
-  // Admin Handlers
-  const handleGenerate = async () => {
-    setGenerating(true);
-    setSuccess(false);
+  const refreshBroadcast = useCallback(async () => {
     try {
-      const res = await fetch('/api/ai/trivia', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subject })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setTrivia(data.data);
-      }
-    } catch (err) {
-      alert("Failed to generate trivia");
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const handleBroadcast = () => {
-    setBroadcasting(true);
-    setTimeout(() => {
-      setBroadcasting(false);
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 4000);
-    }, 1500);
-  };
-
-  // Student Quiz Handlers
+      const res = await fetch('/api/trivia', { cache: 'no-store' });
+      const json = await res.json();
+      if (res.ok && json.success) setBroadcast(json.data);
+    } catch { /* empty state stays */ }
+    finally { setLoadingBroadcast(false); }
+  }, []);
   useEffect(() => {
-    if (quizStarted && timeLeft > 0 && !quizFinished) {
-      const timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
-      return () => clearTimeout(timer);
-    } else if (timeLeft === 0 && !quizFinished) {
-      setQuizFinished(true);
-    }
-  }, [timeLeft, quizStarted, quizFinished]);
+    // Deferred so no state update runs synchronously inside the effect body.
+    const id = setTimeout(() => { void refreshBroadcast(); }, 0);
+    return () => clearTimeout(id);
+  }, [refreshBroadcast]);
 
+  // --- TEACHER HANDLERS ---
+  const handleGenerate = async () => {
+    setGenerating(true); setNotice(''); setTeacherError('');
+    try {
+      const res = await fetch('/api/ai/trivia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject }) });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Generation failed');
+      setPreview(json.data);
+    } catch (cause) {
+      setTeacherError(cause instanceof Error ? cause.message : 'Failed to generate trivia');
+    } finally { setGenerating(false); }
+  };
+
+  const handleBroadcast = async () => {
+    if (!preview) return;
+    setBroadcasting(true); setNotice(''); setTeacherError('');
+    try {
+      const res = await fetch('/api/trivia', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject, fact: preview.fact, quote: preview.quote, questions: preview.questions }) });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Broadcast failed');
+      setNotice(json.message || 'Trivia broadcast is live.');
+      setPreview(null);
+      await refreshBroadcast();
+    } catch (cause) {
+      setTeacherError(cause instanceof Error ? cause.message : 'Could not broadcast trivia');
+    } finally { setBroadcasting(false); }
+  };
+
+  // --- STUDENT HANDLERS ---
   const startQuiz = () => {
-    setQuizStarted(true);
-    setScore(0);
+    if (!broadcast) return;
+    // Shuffle is cosmetic only: we submit the ORIGINAL option indices so the
+    // server can grade against the stored answers it never sent us.
+    const mixed = shuffled(broadcast.questions.map(item => {
+      const order = shuffled([0, 1, 2, 3]);
+      return { q: item.q, options: order.map(slot => item.options[slot]), original: order };
+    }));
+    setChallenge(mixed);
+    setAnswers(Array(mixed.length).fill(-1));
     setCurrentQuestion(0);
-    setTimeLeft(60);
-    setQuizFinished(false);
-    setSelectedAnswer(null);
+    setSelectedSlot(null);
+    setTimeLeft(QUIZ_SECONDS);
+    setResult(null);
+    setPhase('running');
   };
 
-  const handleAnswer = (index: number) => {
-    setSelectedAnswer(index);
+  const submitAttempt = useCallback(async (finalAnswers: number[]) => {
+    if (!broadcast) return;
+    setPhase('submitting');
+    try {
+      const res = await fetch('/api/trivia/attempt', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ broadcastId: broadcast.id, answers: finalAnswers }) });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Could not record your attempt');
+      setResult(json.data);
+      setPhase('result');
+      await refreshBroadcast();
+    } catch {
+      setPhase('idle');
+    }
+  }, [broadcast, refreshBroadcast]);
+
+  useEffect(() => {
+    if (phase !== 'running') return;
+    if (timeLeft <= 0) {
+      const id = setTimeout(() => { void submitAttempt(answers); }, 0);
+      return () => clearTimeout(id);
+    }
+    const timer = setTimeout(() => setTimeLeft(value => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [phase, timeLeft, answers, submitAttempt]);
+
+  const pickAnswer = (slot: number) => {
+    if (!challenge || selectedSlot !== null) return;
+    setSelectedSlot(slot);
+    const next = [...answers];
+    next[currentQuestion] = challenge[currentQuestion].original[slot];
     setTimeout(() => {
-      if (index === quizQuestions[currentQuestion].answer) {
-        setScore(score + 1);
-      }
-      
-      if (currentQuestion < quizQuestions.length - 1) {
-        setCurrentQuestion(currentQuestion + 1);
-        setSelectedAnswer(null);
-      } else {
-        setQuizFinished(true);
-      }
-    }, 800);
+      setAnswers(next);
+      setSelectedSlot(null);
+      if (currentQuestion < challenge.length - 1) setCurrentQuestion(currentQuestion + 1);
+      else void submitAttempt(next);
+    }, 350);
   };
 
+  // --- STUDENT VIEW ---
   if (isStudent) {
     return (
       <div className="space-y-6 max-w-4xl mx-auto pb-32 animation-fade-in">
@@ -159,70 +171,63 @@ export default function TriviaPage() {
           </div>
         </div>
 
-        {!quizStarted && !quizFinished && (
+        {loadingBroadcast && <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-blue-700" /></div>}
+
+        {!loadingBroadcast && !broadcast && (
           <div className="bg-white p-12 rounded-3xl border border-slate-200 shadow-sm text-center">
             <Shield className="w-20 h-20 text-[#0033A0] mx-auto mb-6 opacity-20" />
-            <h2 className="text-2xl font-bold text-slate-900 mb-2">Ready for today's challenge?</h2>
-            <p className="text-slate-500 mb-8 max-w-md mx-auto">You have 60 seconds to answer 10 random questions. Get a perfect score to unlock today's badge.</p>
-            <button onClick={startQuiz} className="bg-[#0033A0] text-white px-8 py-4 rounded-xl font-bold text-lg hover:bg-[#002277] transition-all hover:shadow-lg hover:-translate-y-1">
-              Start Quiz Now
-            </button>
+            <h2 className="text-2xl font-bold text-slate-900 mb-2">No trivia broadcast yet</h2>
+            <p className="text-slate-500 max-w-md mx-auto">Your teachers have not published today&apos;s challenge yet. Check back after the next broadcast — a fresh set of 10 questions arrives with every broadcast.</p>
           </div>
         )}
 
-        {quizStarted && !quizFinished && (
+        {!loadingBroadcast && broadcast && phase === 'idle' && (
+          <>
+            <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#0033A0]">Live broadcast · {broadcast.subject} · {new Date(broadcast.createdAt).toLocaleDateString()}</p>
+              <p className="flex items-start gap-3 text-slate-700"><Lightbulb className="h-5 w-5 shrink-0 text-amber-500 mt-0.5" />{broadcast.fact}</p>
+              <p className="flex items-start gap-3 text-slate-600 italic"><Quote className="h-5 w-5 shrink-0 text-[#0033A0] mt-0.5" />{broadcast.quote}</p>
+              {broadcast.attempt && <p className="text-sm font-bold text-emerald-700">Your best score on this broadcast: {broadcast.attempt.score}/{broadcast.attempt.total}. Play again to beat it!</p>}
+            </div>
+            <div className="bg-white p-12 rounded-3xl border border-slate-200 shadow-sm text-center">
+              <Shield className="w-20 h-20 text-[#0033A0] mx-auto mb-6 opacity-20" />
+              <h2 className="text-2xl font-bold text-slate-900 mb-2">Ready for today&apos;s challenge?</h2>
+              <p className="text-slate-500 mb-8 max-w-md mx-auto">You have {QUIZ_SECONDS} seconds to answer {broadcast.questionCount} questions from the live broadcast. Get a perfect score to unlock today&apos;s badge.</p>
+              <button onClick={startQuiz} className="bg-[#0033A0] text-white px-8 py-4 rounded-xl font-bold text-lg hover:bg-[#002277] transition-all hover:shadow-lg hover:-translate-y-1">
+                Start Quiz Now
+              </button>
+            </div>
+          </>
+        )}
+
+        {!loadingBroadcast && broadcast && challenge && (phase === 'running' || phase === 'submitting') && (
           <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
             <div className="flex justify-between items-center mb-8 pb-6 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-slate-400 uppercase tracking-wider">Question {currentQuestion + 1} of {quizQuestions.length}</span>
-              </div>
+              <span className="text-sm font-bold text-slate-400 uppercase tracking-wider">Question {currentQuestion + 1} of {challenge.length}</span>
               <div className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold ${timeLeft <= 10 ? 'bg-red-50 text-red-600 animate-pulse' : 'bg-blue-50 text-[#0033A0]'}`}>
                 <Clock className="w-5 h-5" />
-                <span className="text-lg">
-                  {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
-                </span>
+                <span className="text-lg">{Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}</span>
               </div>
             </div>
-
-            <h2 className="text-2xl font-bold text-slate-900 mb-8">{quizQuestions[currentQuestion].q}</h2>
-
+            <h2 className="text-2xl font-bold text-slate-900 mb-8">{challenge[currentQuestion].q}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {quizQuestions[currentQuestion].options.map((opt, idx) => {
-                let btnClass = "p-5 rounded-xl border-2 text-left font-semibold transition-all ";
-                
-                if (selectedAnswer === null) {
-                  btnClass += "border-slate-200 hover:border-[#0033A0] hover:bg-blue-50 text-slate-700";
-                } else {
-                  if (idx === quizQuestions[currentQuestion].answer) {
-                    btnClass += "border-emerald-500 bg-emerald-50 text-emerald-700";
-                  } else if (idx === selectedAnswer) {
-                    btnClass += "border-red-500 bg-red-50 text-red-700";
-                  } else {
-                    btnClass += "border-slate-200 text-slate-400 opacity-50";
-                  }
-                }
-
-                return (
-                  <button 
-                    key={idx} 
-                    disabled={selectedAnswer !== null}
-                    onClick={() => handleAnswer(idx)}
-                    className={btnClass}
-                  >
-                    <span className="inline-block w-8 h-8 text-center leading-8 rounded-lg bg-white shadow-sm border border-slate-200 mr-3 text-slate-500">
-                      {String.fromCharCode(65 + idx)}
-                    </span>
-                    {opt}
-                  </button>
-                );
-              })}
+              {challenge[currentQuestion].options.map((opt, idx) => (
+                <button key={idx} disabled={selectedSlot !== null || phase === 'submitting'} onClick={() => pickAnswer(idx)}
+                  className={`p-5 rounded-xl border-2 text-left font-semibold transition-all ${selectedSlot === idx ? 'border-[#0033A0] bg-blue-50 text-[#0033A0]' : 'border-slate-200 hover:border-[#0033A0] hover:bg-blue-50 text-slate-700'}`}>
+                  <span className="inline-block w-8 h-8 text-center leading-8 rounded-lg bg-white shadow-sm border border-slate-200 mr-3 text-slate-500">
+                    {String.fromCharCode(65 + idx)}
+                  </span>
+                  {opt}
+                </button>
+              ))}
             </div>
+            {phase === 'submitting' && <p className="mt-6 text-center text-sm font-bold text-slate-500">Marking your answers…</p>}
           </div>
         )}
 
-        {quizFinished && (
+        {phase === 'result' && result && (
           <div className="bg-white p-12 rounded-3xl border border-slate-200 shadow-sm text-center animation-fade-in">
-            {score === 10 ? (
+            {result.perfect ? (
               <div className="mb-6 relative inline-block">
                 <div className="absolute inset-0 bg-yellow-400 blur-2xl opacity-40 rounded-full animate-pulse"></div>
                 <Trophy className="w-24 h-24 text-[#FFD700] mx-auto relative z-10" />
@@ -230,110 +235,80 @@ export default function TriviaPage() {
             ) : (
               <BrainCircuit className="w-20 h-20 text-slate-300 mx-auto mb-6" />
             )}
-            
-            <h2 className="text-3xl font-black text-slate-900 mb-2">
-              {score === 10 ? 'Perfect Score!' : 'Quiz Complete!'}
-            </h2>
-            <p className="text-slate-500 mb-8 text-lg">You scored <span className="font-bold text-[#0033A0]">{score}</span> out of {quizQuestions.length}</p>
-            
-            {score === 10 && (
+            <h2 className="text-3xl font-black text-slate-900 mb-2">{result.perfect ? 'Perfect Score!' : 'Quiz Complete!'}</h2>
+            <p className="text-slate-500 mb-4 text-lg">You scored <span className="font-bold text-[#0033A0]">{result.score}</span> out of {result.total}</p>
+            <p className="text-sm font-bold text-emerald-700 mb-8">Best on this broadcast: {result.best}/{result.total}</p>
+            {result.perfect && (
               <div className="inline-flex items-center gap-2 bg-yellow-50 border border-yellow-200 text-yellow-800 px-6 py-3 rounded-xl font-bold mb-8">
-                <Sparkles className="w-5 h-5 text-yellow-600" />
-                Trivia Master Badge Unlocked!
+                <Sparkles className="w-5 h-5" /> Trivia Master badge unlocked for today!
               </div>
             )}
-            <br />
-            <button onClick={startQuiz} className="text-[#0033A0] font-bold hover:underline">
-              Try Again Tomorrow (or click here to reset for testing)
-            </button>
+            <div><button onClick={() => { setPhase('idle'); setChallenge(null); }} className="bg-[#0033A0] text-white px-8 py-4 rounded-xl font-bold text-lg hover:bg-[#002277] transition-all">Back to challenge home</button></div>
           </div>
         )}
       </div>
     );
   }
 
-  // --- ADMIN / STAFF VIEW ---
-  return (
-    <div className="space-y-6 pb-32 max-w-5xl mx-auto animation-fade-in">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Daily Trivia & Facts</h1>
-          <p className="text-slate-500">Generate and broadcast daily educational content to students.</p>
-        </div>
-      </div>
+  // --- TEACHER / ADMIN VIEW ---
+  if (isStaff) {
+    return (
+      <div className="space-y-6 max-w-3xl mx-auto pb-32 animation-fade-in">
+        <header>
+          <h1 className="text-3xl font-black text-slate-900 flex items-center gap-3"><Lightbulb className="text-[#0033A0]" /> Daily Trivia & Facts</h1>
+          <p className="mt-1 text-slate-600">Generate a subject-specific trivia set and broadcast it. The latest broadcast is the live challenge for every student.</p>
+        </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm h-fit">
-          <h2 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-[#0033A0]" /> Content Generator
-          </h2>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Subject Area</label>
-              <select 
-                value={subject} onChange={e => setSubject(e.target.value)}
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-[#0033A0] font-medium"
-              >
-                <option value="Science">Science & Nature</option>
-                <option value="History">World History</option>
-                <option value="Literature">Literature & Arts</option>
-                <option value="Mathematics">Mathematics</option>
-                <option value="Geography">Geography</option>
-              </select>
-            </div>
-            
-            <button 
-              onClick={handleGenerate} disabled={generating}
-              className="w-full flex justify-center items-center gap-2 bg-[#0033A0] text-white px-4 py-3 rounded-xl hover:bg-[#002277] font-bold transition-all disabled:opacity-70"
-            >
-              {generating ? <Loader2 className="w-5 h-5 animate-spin" /> : <Lightbulb className="w-5 h-5" />}
-              {generating ? 'Generating AI Content...' : 'Generate New Content'}
-            </button>
+        {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900 flex items-start gap-2"><CheckCircle2 className="h-5 w-5 shrink-0" />{notice}</p>}
+        {teacherError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{teacherError}</p>}
+
+        <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <h2 className="font-bold text-slate-900 flex items-center gap-2"><Sparkles className="h-5 w-5 text-[#0033A0]" /> Content Generator</h2>
+          <div>
+            <label htmlFor="trivia-subject" className="block text-sm font-bold uppercase tracking-wide text-slate-700 mb-2">Subject Area</label>
+            <select id="trivia-subject" value={subject} onChange={event => { setSubject(event.target.value); setPreview(null); }}
+              className="w-full min-h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-900 focus:outline-none focus:ring-4 focus:ring-[#0033A0]/10">
+              {SUBJECTS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
           </div>
-        </div>
+          <button onClick={handleGenerate} disabled={generating}
+            className="w-full min-h-14 rounded-xl bg-[#0033A0] text-white font-bold text-lg hover:bg-[#002277] disabled:opacity-60 flex items-center justify-center gap-2">
+            {generating ? <Loader2 className="h-5 w-5 animate-spin" /> : <Lightbulb className="h-5 w-5" />} {generating ? 'Generating…' : 'Generate New Content'}
+          </button>
+        </section>
 
-        <div className="lg:col-span-2 space-y-6">
-          {!trivia ? (
-            <div className="bg-white rounded-2xl border border-slate-200 border-dashed p-12 text-center">
-              <Lightbulb className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="font-bold text-slate-700">No Content Generated</h3>
-              <p className="text-sm text-slate-500 mt-1">Select a subject and click generate to create today's trivia.</p>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              <div className="bg-gradient-to-br from-[#0A192F] to-[#0033A0] rounded-2xl p-8 text-white relative overflow-hidden shadow-lg">
-                <div className="absolute top-0 right-0 p-6 opacity-10">
-                  <Lightbulb className="w-32 h-32" />
-                </div>
-                <div className="relative z-10">
-                  <span className="inline-block px-3 py-1 bg-white/20 rounded-full text-xs font-bold tracking-wider mb-4 uppercase">Fact of the Day</span>
-                  <p className="text-xl md:text-2xl font-medium leading-relaxed">{trivia.fact}</p>
-                </div>
-              </div>
+        {preview && (
+          <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <h2 className="font-bold text-slate-900">Preview — {subject}</h2>
+            <p className="flex items-start gap-3 text-slate-700"><Lightbulb className="h-5 w-5 shrink-0 text-amber-500 mt-0.5" />{preview.fact}</p>
+            <p className="flex items-start gap-3 text-slate-600 italic"><Quote className="h-5 w-5 shrink-0 text-[#0033A0] mt-0.5" />{preview.quote}</p>
+            <ol className="space-y-2 text-sm text-slate-700 list-decimal list-inside">
+              {preview.questions.slice(0, 3).map((item, index) => <li key={index}>{item.q}</li>)}
+            </ol>
+            <p className="text-xs font-bold text-slate-500">…{preview.questions.length} questions in total. Students see shuffled options and are graded server-side.</p>
+            <button onClick={handleBroadcast} disabled={broadcasting}
+              className="w-full min-h-14 rounded-xl bg-emerald-600 text-white font-bold text-lg hover:bg-emerald-700 disabled:opacity-60 flex items-center justify-center gap-2">
+              {broadcasting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />} {broadcasting ? 'Broadcasting…' : 'Broadcast to all students'}
+            </button>
+          </section>
+        )}
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm relative">
-                <Quote className="w-12 h-12 text-blue-50 absolute top-4 left-4" />
-                <div className="relative z-10 pl-6 border-l-4 border-[#0033A0]">
-                  <p className="text-lg md:text-xl font-medium text-slate-700 italic mb-4">{trivia.quote}</p>
-                  <p className="font-bold text-slate-900">— AI Generated Inspiration</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 pt-4 border-t border-slate-200">
-                <button 
-                  onClick={handleBroadcast} disabled={broadcasting || success}
-                  className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 text-white px-6 py-3.5 rounded-xl hover:bg-emerald-700 font-bold transition-all disabled:opacity-70"
-                >
-                  {broadcasting ? <Loader2 className="w-5 h-5 animate-spin" /> : 
-                   success ? <CheckCircle2 className="w-5 h-5" /> : <Send className="w-5 h-5" />}
-                  {broadcasting ? 'Broadcasting...' : 
-                   success ? 'Broadcast Sent!' : 'Broadcast to All Students'}
-                </button>
-              </div>
+        <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6">
+          <h2 className="font-bold text-slate-900 mb-3">Live broadcast</h2>
+          {loadingBroadcast && <p className="text-sm text-slate-500">Loading…</p>}
+          {!loadingBroadcast && !broadcast && <p className="text-sm text-slate-500">Nothing broadcast yet. Generate a set above and broadcast it.</p>}
+          {!loadingBroadcast && broadcast && (
+            <div className="space-y-1 text-sm text-slate-700">
+              <p><span className="font-bold">Subject:</span> {broadcast.subject}</p>
+              <p><span className="font-bold">Published:</span> {new Date(broadcast.createdAt).toLocaleString()}</p>
+              <p><span className="font-bold">Questions:</span> {broadcast.questionCount}</p>
+              <p className="text-slate-500">{broadcast.fact}</p>
             </div>
           )}
-        </div>
+        </section>
       </div>
-    </div>
-  );
+    );
+  }
+
+  return <div className="mx-auto max-w-3xl rounded-xl border bg-white p-6 text-slate-700">Daily trivia is available to students and teachers.</div>;
 }
