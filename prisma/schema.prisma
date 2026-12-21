@@ -57,6 +57,7 @@ model Student {
   invoices         Invoice[]
   skillRatings     SkillRating[]
   reportComments   ReportComment[]
+  triviaAttempts   TriviaAttempt[]
   cbtResults       CBTResult[] 
   internalResults  InternalResult[] 
   conversations    Conversation[]
@@ -792,4 +793,34 @@ model NewsletterSendLock {
   campaignId String
   startedAt  DateTime
   expiresAt  DateTime
+}
+
+model TriviaBroadcast {
+  id          String   @id @default(cuid())
+  subject     String
+  fact        String
+  quote       String
+  // Stored server-side only: [{ q, options: String[], answer: number }].
+  // Clients receive questions with answers stripped and submit for grading.
+  questions   Json
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  attempts    TriviaAttempt[]
+
+  @@index([createdAt])
+}
+
+model TriviaAttempt {
+  id          String   @id @default(cuid())
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  studentId   String
+  broadcast   TriviaBroadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  broadcastId String
+  score       Int
+  total       Int
+  completedAt DateTime @default(now())
+
+  @@unique([studentId, broadcastId])
+  @@index([broadcastId])
 }
