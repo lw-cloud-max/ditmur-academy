@@ -5,6 +5,26 @@ export const TRIVIA_SUBJECTS = ['Science', 'History', 'Literature', 'Mathematics
 export const TRIVIA_QUESTION_COUNT = 10;
 export const TRIVIA_SECONDS = 60;
 
+/** Who a broadcast is aimed at. */
+export const TRIVIA_SECTIONS = ['ALL', 'PRIMARY', 'SECONDARY'] as const;
+export type TriviaSection = (typeof TRIVIA_SECTIONS)[number];
+export const SECTION_LABELS: Record<TriviaSection, string> = {
+  ALL: 'the whole school',
+  PRIMARY: 'the primary section',
+  SECONDARY: 'the secondary section'
+};
+
+/** Which section a pupil's class level belongs to (levels are free text). */
+export type PupilSection = 'PRIMARY' | 'SECONDARY' | 'EARLY' | 'UNKNOWN';
+export function sectionForLevel(level: string | null | undefined): PupilSection {
+  const value = (level ?? '').trim().toLowerCase();
+  if (!value) return 'UNKNOWN';
+  if (/creche|baby/.test(value)) return 'EARLY';
+  if (/nursery|kg|kindergarten|early|primary/.test(value)) return 'PRIMARY';
+  if (/jss|ss\s*\d|secondary|senior|junior/.test(value)) return 'SECONDARY';
+  return 'UNKNOWN';
+}
+
 const BANK: Record<string, TriviaQuestion[]> = {
   Science: [
     { q: 'Which planet is known as the Red Planet?', options: ['Venus', 'Mars', 'Jupiter', 'Saturn'], answer: 1 },
@@ -78,6 +98,84 @@ const BANK: Record<string, TriviaQuestion[]> = {
   ]
 };
 
+/**
+ * Primary-section bank: concrete, short, everyday knowledge for ages ~6-11,
+ * with Nigerian context. Kept separate so primary broadcasts never serve
+ * secondary-level questions.
+ */
+const PRIMARY_BANK: Record<string, TriviaQuestion[]> = {
+  Science: [
+    { q: 'Which animal is called the king of the jungle?', options: ['Tiger', 'Lion', 'Elephant', 'Leopard'], answer: 1 },
+    { q: 'How many legs does an insect have?', options: ['4', '6', '8', '10'], answer: 1 },
+    { q: 'What do plants need from the sun to grow well?', options: ['Light', 'Wind', 'Sand', 'Snow'], answer: 0 },
+    { q: 'Which part of your body do you use to smell?', options: ['Ears', 'Eyes', 'Nose', 'Tongue'], answer: 2 },
+    { q: 'What does water become when it freezes?', options: ['Steam', 'Ice', 'Salt', 'Cloud'], answer: 1 },
+    { q: 'Which of these birds cannot fly?', options: ['Ostrich', 'Eagle', 'Parrot', 'Hawk'], answer: 0 },
+    { q: 'What sweet food do bees make?', options: ['Milk', 'Honey', 'Bread', 'Cheese'], answer: 1 },
+    { q: 'Which part of a plant grows under the soil?', options: ['Roots', 'Leaves', 'Flower', 'Fruit'], answer: 0 },
+    { q: 'What gas do we breathe in to stay alive?', options: ['Oxygen', 'Smoke', 'Steam', 'Dust'], answer: 0 },
+    { q: 'Which of these animals gives us milk?', options: ['Cow', 'Lion', 'Tiger', 'Hawk'], answer: 0 },
+    { q: 'What do we call a baby dog?', options: ['Kitten', 'Puppy', 'Calf', 'Chick'], answer: 1 },
+    { q: 'Which of these is a living thing?', options: ['Stone', 'Tree', 'Table', 'Book'], answer: 1 }
+  ],
+  History: [
+    { q: 'What are the colours of the Nigerian flag?', options: ['Green-White-Green', 'Red-White-Red', 'Green-Green-White', 'Blue-White-Blue'], answer: 0 },
+    { q: 'What is the capital city of Nigeria?', options: ['Lagos', 'Abuja', 'Kano', 'Ibadan'], answer: 1 },
+    { q: 'What do we celebrate in Nigeria on October 1st?', options: ['Independence Day', "Children's Day", 'New Year Day', "Workers' Day"], answer: 0 },
+    { q: 'What is the name of Nigeria’s money?', options: ['Naira', 'Dollar', 'Cedi', 'Rand'], answer: 0 },
+    { q: 'Which of these is a popular Nigerian food?', options: ['Jollof rice', 'Sushi', 'Taco', 'Pancake'], answer: 0 },
+    { q: 'Which river gives Nigeria its name?', options: ['River Niger', 'River Nile', 'River Amazon', 'River Benue'], answer: 0 },
+    { q: 'What is a polite way to greet an elder?', options: ['Say good morning', 'Walk past quietly', 'Shout their name', 'Whistle at them'], answer: 0 },
+    { q: 'Which of these is a traditional Nigerian attire?', options: ['Agbada', 'Kimono', 'Kilt', 'Sombrero'], answer: 0 },
+    { q: 'Which drum is famous for “talking” in Yoruba culture?', options: ['Talking drum', 'Piano', 'Guitar', 'Flute'], answer: 0 },
+    { q: 'Which festival is celebrated in Lagos?', options: ['Eyo festival', 'Diwali', 'Rio Carnival', 'Thanksgiving'], answer: 0 },
+    { q: 'Who protects our country from danger?', options: ['Soldiers', 'Teachers', 'Farmers', 'Drivers'], answer: 0 },
+    { q: 'How many states does Nigeria have?', options: ['30', '36', '40', '45'], answer: 1 }
+  ],
+  Literature: [
+    { q: 'Who sat on a wall and had a great fall?', options: ['Humpty Dumpty', 'Jack', 'Peter Piper', 'Little Bo Peep'], answer: 0 },
+    { q: 'In Nigerian folk tales, which animal is the cunning one?', options: ['Tortoise', 'Elephant', 'Lion', 'Whale'], answer: 0 },
+    { q: 'What do we call a short story with animals that teaches a lesson?', options: ['Fable', 'News report', 'Diary', 'Letter'], answer: 0 },
+    { q: 'In “Goldilocks and the Three Bears”, how many bears were there?', options: ['Two', 'Three', 'Four', 'Five'], answer: 1 },
+    { q: 'Which fairy tale has a girl who lost a glass slipper?', options: ['Cinderella', 'Snow White', 'Rapunzel', 'Tiana'], answer: 0 },
+    { q: 'What do we call a person who writes poems?', options: ['Poet', 'Painter', 'Pilot', 'Potter'], answer: 0 },
+    { q: 'Which story teaches that telling lies is bad?', options: ['The Boy Who Cried Wolf', 'Goldilocks', 'Humpty Dumpty', 'Jack and Jill'], answer: 0 },
+    { q: 'Which of these is a nursery rhyme?', options: ['Twinkle Twinkle Little Star', 'The Daily News', 'My Shopping List', 'A Rain Report'], answer: 0 },
+    { q: 'Who is the author of a book?', options: ['The writer', 'The reader', 'The printer', 'The seller'], answer: 0 },
+    { q: 'In Yoruba folk tales, what is the tortoise called?', options: ['Ijapa', 'Anansi', 'Brer Rabbit', 'Kwaku'], answer: 0 },
+    { q: 'What do we call the page that shows a book’s name?', options: ['Title page', 'Back cover', 'Index', 'Spine'], answer: 0 },
+    { q: 'What do we call a group of lines that rhyme in a song?', options: ['Verse', 'Chapter', 'Cover', 'Margin'], answer: 0 }
+  ],
+  Mathematics: [
+    { q: 'How many fingers are on one hand?', options: ['Four', 'Five', 'Six', 'Ten'], answer: 1 },
+    { q: 'What is 2 + 3?', options: ['4', '5', '6', '7'], answer: 1 },
+    { q: 'How many sides does a triangle have?', options: ['2', '3', '4', '5'], answer: 1 },
+    { q: 'What number comes after 9?', options: ['8', '10', '11', '12'], answer: 1 },
+    { q: 'How many days are in a week?', options: ['5', '6', '7', '8'], answer: 2 },
+    { q: 'Which is the biggest piece of a cake?', options: ['One half', 'One quarter', 'One eighth', 'One tenth'], answer: 0 },
+    { q: 'What shape is a ball?', options: ['Cube', 'Sphere', 'Cone', 'Square'], answer: 1 },
+    { q: 'How many corners does a square have?', options: ['3', '4', '5', '6'], answer: 1 },
+    { q: 'What is 10 - 4?', options: ['5', '6', '7', '8'], answer: 1 },
+    { q: 'Which month comes first in the year?', options: ['March', 'January', 'June', 'February'], answer: 1 },
+    { q: 'How many minutes are in one hour?', options: ['30', '45', '60', '100'], answer: 2 },
+    { q: 'What do we call the answer when we add numbers?', options: ['Sum', 'Difference', 'Product', 'Quotient'], answer: 0 }
+  ],
+  Geography: [
+    { q: 'How many continents are there in the world?', options: ['5', '6', '7', '8'], answer: 2 },
+    { q: 'Which continent is Nigeria in?', options: ['Africa', 'Asia', 'Europe', 'America'], answer: 0 },
+    { q: 'What is the largest ocean in the world?', options: ['Atlantic', 'Indian', 'Pacific', 'Arctic'], answer: 2 },
+    { q: 'What do we call land completely surrounded by water?', options: ['Island', 'Hill', 'Desert', 'Forest'], answer: 0 },
+    { q: 'Which is the longest river in Nigeria?', options: ['River Niger', 'River Kaduna', 'River Osun', 'River Benue'], answer: 0 },
+    { q: 'What is the capital of Lagos State?', options: ['Ikeja', 'Lekki', 'Ibadan', 'Abeokuta'], answer: 0 },
+    { q: 'Harmattan wind blows during which season?', options: ['Dry season', 'Rainy season', 'Wet season', 'Flood season'], answer: 0 },
+    { q: 'What do we call a large land area covered with trees?', options: ['Forest', 'Desert', 'Ocean', 'City'], answer: 0 },
+    { q: 'Which of these animals lives in water?', options: ['Fish', 'Goat', 'Cow', 'Horse'], answer: 0 },
+    { q: 'What is the name of our planet?', options: ['Earth', 'Mars', 'Venus', 'Moon'], answer: 0 },
+    { q: 'Which country is home to the Eiffel Tower?', options: ['France', 'Nigeria', 'Egypt', 'China'], answer: 0 },
+    { q: 'What do we call a very high piece of land?', options: ['Mountain', 'Valley', 'Plain', 'Beach'], answer: 0 }
+  ]
+};
+
 const FALLBACK_FACTS: Record<string, { fact: string; quote: string }[]> = {
   Science: [
     { fact: 'If you removed all the empty space in our atoms, the entire human race would fit inside the volume of a sugar cube.', quote: '“Science is a way of thinking much more than it is a body of knowledge.” — Carl Sagan' },
@@ -110,18 +208,48 @@ function shuffled<T>(items: T[]): T[] {
   return copy;
 }
 
-/** Ten fresh questions for a subject, sampled from the built-in bank. */
-export function sampleBankQuestions(subject: string, count = TRIVIA_QUESTION_COUNT): TriviaQuestion[] {
-  const pool = BANK[subject] ?? BANK.Science;
-  return shuffled(pool).slice(0, Math.min(count, pool.length)).map(item => ({ ...item, options: [...item.options] }));
+const cloneQuestion = (item: TriviaQuestion): TriviaQuestion => ({ ...item, options: [...item.options] });
+const bankKey = (subject: string) => (Object.prototype.hasOwnProperty.call(BANK, subject) ? subject : 'Science');
+
+/** The question pool for a subject at a given difficulty section. */
+export function bankPool(subject: string, section: 'PRIMARY' | 'SECONDARY'): TriviaQuestion[] {
+  const key = bankKey(subject);
+  return section === 'PRIMARY' ? (PRIMARY_BANK[key] ?? []) : (BANK[key] ?? []);
+}
+
+/**
+ * Ten fresh questions for a subject. Whole-school sets mix both difficulty
+ * pools 5/5 so neither section faces a quiz written only for the other.
+ */
+export function sampleBankQuestions(subject: string, section: TriviaSection = 'ALL', count = TRIVIA_QUESTION_COUNT): TriviaQuestion[] {
+  if (section === 'ALL') {
+    const secondaryCount = Math.floor(count / 2);
+    const primaryCount = count - secondaryCount;
+    return [
+      ...shuffled(bankPool(subject, 'PRIMARY')).slice(0, primaryCount),
+      ...shuffled(bankPool(subject, 'SECONDARY')).slice(0, secondaryCount)
+    ].map(cloneQuestion);
+  }
+  const pool = bankPool(subject, section);
+  return shuffled(pool).slice(0, Math.min(count, pool.length)).map(cloneQuestion);
 }
 
 /** Fact + quote + questions without AI, rotated by day so repeats feel fresh. */
-export function buildFallbackTrivia(subject: string): TriviaContent {
+export function buildFallbackTrivia(subject: string, section: TriviaSection = 'ALL'): TriviaContent {
   const key = Object.keys(FALLBACK_FACTS).includes(subject) ? subject : 'Science';
   const pair = FALLBACK_FACTS[key];
   const day = Math.floor(Date.now() / 86_400_000);
-  return { ...pair[day % pair.length], questions: sampleBankQuestions(key) };
+  return { ...pair[day % pair.length], questions: sampleBankQuestions(key, section) };
+}
+
+/** Instruction text for the AI, tuned to the broadcast's audience. */
+export function buildTriviaPrompt(subject: string, section: TriviaSection = 'ALL'): string {
+  const audience = section === 'PRIMARY'
+    ? 'primary-section pupils aged about 6-11: concrete, short, everyday knowledge, simple words, no abstract or exam-level topics'
+    : section === 'SECONDARY'
+      ? 'secondary-section pupils aged about 11-17: varied difficulty up to JSS/SS level'
+      : 'a whole school: make 5 questions simple enough for pupils aged 6-11 and 5 questions at secondary level';
+  return `Generate school-friendly daily trivia about ${subject} for ${audience}: one fascinating fact, one inspiring quote, and exactly ${TRIVIA_QUESTION_COUNT} multiple-choice questions (4 options each, varying difficulty, correct answer index 0-3, no repeats). Return JSON { fact: "", quote: "", questions: [{ q: "", options: ["","","",""], answer: 0 }] }`;
 }
 
 /**

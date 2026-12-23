@@ -803,6 +803,9 @@ model TriviaBroadcast {
   // Stored server-side only: [{ q, options: String[], answer: number }].
   // Clients receive questions with answers stripped and submit for grading.
   questions   Json
+  // Audience for this broadcast: ALL | PRIMARY | SECONDARY. Pupils only see
+  // broadcasts aimed at their section (or whole-school ones).
+  section     String   @default("ALL")
   createdById String?
   createdAt   DateTime @default(now())
 

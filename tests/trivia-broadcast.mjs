@@ -61,6 +61,7 @@ function makeDb() {
         findUnique: async ({ where }) => broadcasts.find(row => row.id === where.id) || null,
         create: async ({ data }) => { const row = { ...data, id: 'bc-new', createdAt: new Date() }; broadcasts.unshift(row); return row; }
       },
+      student: { findUnique: async () => null },
       triviaAttempt: {
         findUnique: async ({ where }) => attemptRows.find(row => row.studentId === where.studentId_broadcastId.studentId && row.broadcastId === where.studentId_broadcastId.broadcastId) || null,
         upsert: async ({ where, create, update }) => {
