@@ -1,17 +1,26 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { Users, GraduationCap, School, CreditCard, Loader2 } from 'lucide-react';
+import { Users, GraduationCap, School, CreditCard, ClipboardCheck, CalendarDays,
+  Activity, UserPlus, Send, MonitorPlay, ArrowRight, Sparkles } from 'lucide-react';
 import Link from 'next/link';
+import { useSession } from 'next-auth/react';
+import { Badge, Card, CardHead, EmptyNote, PageHead, StatCard, WeekBars } from '@/components/ui/primitives';
+import { greeting, type LevelBucket, type WeekDay } from '@/lib/dashboard-stats';
+
+type Stats = {
+  totalStudents: number; totalStaff: number; activeClasses: number; totalRevenue?: number;
+  attendanceWeek: WeekDay[]; attendanceToday: { present: number; absent: number; late: number; marked: number; rate: number | null };
+  studentsByLevel: LevelBucket[];
+  upcomingEvents: { id: string; title: string; type: string; description: string | null; date: string }[];
+  recentActivity: { text: string; at: string; category: string }[];
+};
+
+const CATEGORY_TONE: Record<string, string> = { student: 'blue', staff: 'green', term: 'amber', finance: 'gold' };
 
 export default function AdminDashboard({ canViewFinance = false }: { canViewFinance?: boolean }) {
-  const [stats, setStats] = useState({
-    totalStudents: 0,
-    totalStaff: 0,
-    activeClasses: 0,
-    totalRevenue: 0,
-    recentActivity: [] as { text: string; at: string; category: string }[]
-  });
+  const { data: session } = useSession();
+  const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -19,9 +28,7 @@ export default function AdminDashboard({ canViewFinance = false }: { canViewFina
       try {
         const res = await fetch('/api/dashboard');
         const data = await res.json();
-        if (data.success) {
-          setStats(data.data);
-        }
+        if (data.success) setStats(data.data);
       } catch (error) {
         console.error("Failed to load stats", error);
       } finally {
@@ -31,77 +38,139 @@ export default function AdminDashboard({ canViewFinance = false }: { canViewFina
     fetchDashboardStats();
   }, []);
 
-  const statCards = [
-    { title: 'Total Students', value: stats.totalStudents, icon: Users, color: 'text-blue-600', bg: 'bg-blue-100' },
-    { title: 'Total Staff', value: stats.totalStaff, icon: GraduationCap, color: 'text-emerald-600', bg: 'bg-emerald-100' },
-    { title: 'Active Classes', value: stats.activeClasses, icon: School, color: 'text-purple-600', bg: 'bg-purple-100' },
-    ...(canViewFinance ? [{ title: 'Revenue Collected', value: `₦${stats.totalRevenue.toLocaleString()}`, icon: CreditCard, color: 'text-amber-600', bg: 'bg-amber-100' }] : []),
-  ];
+  const now = new Date();
+  const firstName = (session?.user?.name || 'there').split(' ')[0];
+  const today = stats?.attendanceToday;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Admin Dashboard</h1>
-        <p className="text-slate-500">Welcome back! Here's an overview of Ditmur Academy today.</p>
+    <div className="mx-auto max-w-7xl space-y-6 pb-24 animation-fade-in">
+      <PageHead
+        eyebrow={now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+        title={`${greeting(now)}, ${firstName} 👋`}
+        sub="Here's what's happening at Ditmur Academy today."
+        right={<Badge tone="blue">Staff workspace</Badge>}
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total students" value={loading ? '—' : stats?.totalStudents ?? 0} sub="active enrolments" icon={Users} tone="blue" />
+        <StatCard label="Total staff" value={loading ? '—' : stats?.totalStaff ?? 0} sub="on the payroll" icon={GraduationCap} tone="green" />
+        <StatCard label="Active classes" value={loading ? '—' : stats?.activeClasses ?? 0} sub="across all levels" icon={School} tone="purple" />
+        <StatCard label="Today's attendance" value={loading || !today?.rate && today?.rate !== 0 ? '—' : `${Math.round(today.rate ?? 0)}%`}
+          sub={today?.marked ? `${today.marked} marked today` : 'register not marked yet'} icon={ClipboardCheck} tone="amber"
+          spark={stats?.attendanceWeek.map(day => day.rate ?? 0)} />
+        {canViewFinance && (
+          <StatCard label="Revenue collected" value={loading ? '—' : `₦${(stats?.totalRevenue ?? 0).toLocaleString()}`} sub="paid invoices" icon={CreditCard} tone="navy" />
+        )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {statCards.map((stat) => (
-          <div key={stat.title} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden group hover:shadow-md hover:-translate-y-1 transition-all duration-300">
-            {loading && (
-              <div className="absolute inset-0 bg-white/80 backdrop-blur-sm flex items-center justify-center z-10">
-                <Loader2 className="w-5 h-5 animate-spin text-[#0033A0]" />
-              </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHead icon={ClipboardCheck} title="Attendance overview" sub="Attendance rate over the last seven days" />
+          <div className="space-y-5 p-6">
+            {loading ? <div className="skeleton h-36 w-full" /> : (
+              <WeekBars days={stats?.attendanceWeek ?? []} />
             )}
-            <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-white/50 to-white/0 rounded-bl-full -mr-4 -mt-4 z-0 group-hover:scale-110 transition-transform duration-300"></div>
-            
-            <div className="flex items-center gap-4 relative z-10">
-              <div className={`p-4 rounded-xl shadow-inner ${stat.bg}`}>
-                <stat.icon className={`w-6 h-6 ${stat.color}`} />
+            <div className="grid grid-cols-3 divide-x divide-slate-100 rounded-2xl border border-slate-100 bg-slate-50/60">
+              <div className="px-4 py-3 text-center">
+                <p className="text-lg font-black text-emerald-600">{today?.present ?? 0}</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Present</p>
               </div>
-              <div>
-                <p className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-0.5">{stat.title}</p>
-                <h3 className="text-3xl font-black text-slate-900 group-hover:text-[#0033A0] transition-colors">{stat.value}</h3>
+              <div className="px-4 py-3 text-center">
+                <p className="text-lg font-black text-rose-500">{today?.absent ?? 0}</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Absent</p>
+              </div>
+              <div className="px-4 py-3 text-center">
+                <p className="text-lg font-black text-amber-500">{today?.late ?? 0}</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Late</p>
               </div>
             </div>
           </div>
-        ))}
+        </Card>
+
+        <Card>
+          <CardHead icon={CalendarDays} title="Upcoming events" sub="From the school calendar"
+            action={<Link href="/calendar" className="text-xs font-bold text-brand-600 hover:underline">View all</Link>} />
+          {!loading && (stats?.upcomingEvents.length ?? 0) === 0 && <EmptyNote icon={CalendarDays} title="Nothing scheduled" sub="Add events from the school calendar." />}
+          <ul className="divide-y divide-slate-100">
+            {(stats?.upcomingEvents ?? []).map(event => (
+              <li key={event.id} className="flex items-center gap-4 px-6 py-4">
+                <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                  <span className="text-[9px] font-black uppercase">{new Date(event.date).toLocaleDateString(undefined, { month: 'short' })}</span>
+                  <span className="text-base font-black leading-none">{new Date(event.date).getDate()}</span>
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-bold text-slate-900">{event.title}</span>
+                  <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400">{event.type}</span>
+                </span>
+              </li>
+            ))}
+            {loading && <li className="p-6"><div className="skeleton h-12 w-full" /></li>}
+          </ul>
+        </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-          <h2 className="text-lg font-bold text-slate-900 mb-4">Recent Activity</h2>
-          <div className="space-y-4">
-            {!loading && stats.recentActivity.length === 0 && <p className="text-sm text-slate-500">No recent activity recorded yet.</p>}
-            {stats.recentActivity.map((activity, i) => (
-              <div key={i} className="flex gap-4 items-start pb-4 border-b border-slate-100 last:border-0 last:pb-0">
-                <div className="w-2 h-2 mt-2 rounded-full bg-[#0033A0] flex-shrink-0" />
-                <div>
-                  <p className="text-sm text-slate-700">{activity.text}</p>
-                  <p className="text-xs text-slate-400 mt-1">{new Date(activity.at).toLocaleString()}</p>
-                </div>
-              </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHead icon={Activity} title="Recent activity" sub="The latest updates across the portal" />
+          {!loading && (stats?.recentActivity.length ?? 0) === 0 && <EmptyNote icon={Activity} title="No recent activity" sub="Enrolments, staff and terms will show up here." />}
+          <ul className="divide-y divide-slate-100">
+            {(stats?.recentActivity ?? []).map((activity, index) => (
+              <li key={`${activity.at}-${index}`} className="flex items-start gap-4 px-6 py-4">
+                <Badge tone={CATEGORY_TONE[activity.category] ?? 'slate'}>{activity.category}</Badge>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-slate-700">{activity.text}</span>
+                  <span className="mt-0.5 block text-xs font-medium text-slate-400">{new Date(activity.at).toLocaleString()}</span>
+                </span>
+              </li>
             ))}
-          </div>
-        </div>
+            {loading && Array.from({ length: 3 }).map((_, index) => <li key={index} className="p-6"><div className="skeleton h-4 w-full" /></li>)}
+          </ul>
+        </Card>
 
-        <div className="bg-gradient-to-br from-[#0A192F] to-[#002277] rounded-2xl shadow-lg p-6 h-fit text-white relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-[#FFD700] rounded-full blur-[60px] opacity-20 -mr-10 -mt-10"></div>
-          <h2 className="text-lg font-bold mb-4 text-[#FFD700]">Quick Actions</h2>
-          <div className="space-y-3 relative z-10">
-            <Link href="/admissions" className="block w-full text-left px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/5 text-sm font-bold transition-all shadow-sm">
-              + Process New Admission
-            </Link>
-            {canViewFinance && <Link href="/payments" className="block w-full text-left px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/5 text-sm font-bold transition-all shadow-sm">
-              + Record Payment
-            </Link>}
-            <Link href="/messaging" className="block w-full text-left px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/5 text-sm font-bold transition-all shadow-sm">
-              + Send Broadcast Message
-            </Link>
-            <Link href="/entrance-exam" className="block w-full text-left px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/5 text-sm font-bold transition-all shadow-sm">
-              + Create CBT Exam
-            </Link>
-          </div>
+        <div className="space-y-6">
+          <Card>
+            <CardHead icon={Users} title="Students by level" sub="Where your enrolment sits" />
+            {!loading && (stats?.studentsByLevel.length ?? 0) === 0 && <EmptyNote icon={Users} title="No enrolled students yet" />}
+            <ul className="space-y-4 p-6">
+              {(stats?.studentsByLevel ?? []).map(bucket => (
+                <li key={bucket.level}>
+                  <div className="flex items-baseline justify-between gap-2 text-sm">
+                    <span className="font-bold text-slate-800">{bucket.level}</span>
+                    <span className="font-black text-slate-900">{bucket.students}<span className="ml-1 text-xs font-semibold text-slate-400">{bucket.pct}%</span></span>
+                  </div>
+                  <div className="mt-1.5 h-2 rounded-full bg-slate-100">
+                    <div className="h-2 rounded-full bg-gradient-to-r from-brand-600 to-brand-400" style={{ width: `${bucket.pct}%` }} />
+                  </div>
+                  <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{bucket.classes} class{bucket.classes === 1 ? '' : 'es'}</p>
+                </li>
+              ))}
+              {loading && Array.from({ length: 3 }).map((_, index) => <li key={index}><div className="skeleton h-4 w-full" /></li>)}
+            </ul>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <CardHead icon={Sparkles} title="Quick actions" sub="Jump straight into common tasks" />
+            <div className="space-y-2 p-4">
+              <Link href="/admissions" className="group flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 text-sm font-bold text-slate-700 transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700">
+                <span className="flex items-center gap-3"><UserPlus className="h-4 w-4" /> Process new admission</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              </Link>
+              {canViewFinance && (
+                <Link href="/payments" className="group flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 text-sm font-bold text-slate-700 transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700">
+                  <span className="flex items-center gap-3"><CreditCard className="h-4 w-4" /> Record a payment</span>
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </Link>
+              )}
+              <Link href="/messaging" className="group flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 text-sm font-bold text-slate-700 transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700">
+                <span className="flex items-center gap-3"><Send className="h-4 w-4" /> Send broadcast message</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              </Link>
+              <Link href="/entrance-exam" className="group flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 text-sm font-bold text-slate-700 transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700">
+                <span className="flex items-center gap-3"><MonitorPlay className="h-4 w-4" /> Create CBT exam</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              </Link>
+            </div>
+          </Card>
         </div>
       </div>
     </div>

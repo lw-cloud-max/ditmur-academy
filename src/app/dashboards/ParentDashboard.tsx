@@ -1,21 +1,25 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { Users, GraduationCap, CreditCard, Loader2, ArrowRight } from 'lucide-react';
+import { Users, GraduationCap, CreditCard, Loader2, ArrowRight, CalendarDays, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
+import { Card, CardHead, EmptyNote } from '@/components/ui/primitives';
+
+type ParentStudent = { id: string; firstName: string; lastName: string; class: { id: string; name: string } | null };
+type ParentData = { id: string; fullName: string; email?: string; students: ParentStudent[] | null };
 
 export default function ParentDashboard({ parentId }: { parentId: string }) {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<ParentData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // We can fetch parents list and filter, or make a new API route later. 
+    // We can fetch parents list and filter, or make a new API route later.
     // Reusing the parents GET API for now.
     fetch('/api/parents')
       .then(res => res.json())
       .then(result => {
         if (result.success) {
-          const p = result.data.find((x: any) => x.id === parentId || x.email === parentId);
+          const p = (result.data as ParentData[]).find(x => x.id === parentId || x.email === parentId) ?? null;
           setData(p);
         }
       })
@@ -24,73 +28,84 @@ export default function ParentDashboard({ parentId }: { parentId: string }) {
   }, [parentId]);
 
   if (loading) {
-    return <div className="p-20 flex justify-center"><Loader2 className="w-12 h-12 text-[#0033A0] animate-spin" /></div>;
+    return <div className="p-20 flex justify-center"><Loader2 className="w-12 h-12 text-brand-600 animate-spin" /></div>;
   }
 
   if (!data) return (
-    <div className="space-y-6 pb-32 max-w-6xl mx-auto animation-fade-in">
-      <div className="bg-[#0A192F] rounded-3xl p-8 relative overflow-hidden shadow-lg">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-[#0033A0] rounded-full blur-3xl opacity-50 -mr-20 -mt-20"></div>
-        <div className="relative z-10 text-white">
-          <h1 className="text-3xl font-black tracking-tight">Parent profile unavailable</h1>
-          <p className="text-[#FFD700] font-bold tracking-wide mt-1">Parent ID: {parentId}</p>
+    <div className="mx-auto max-w-6xl space-y-6 pb-32 animation-fade-in">
+      <Card className="relative overflow-hidden border-0 bg-brand-800 p-8 text-white shadow-pop">
+        <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-brand-600 opacity-40 blur-3xl" aria-hidden="true" />
+        <div className="relative z-10">
+          <p className="text-xs font-bold uppercase tracking-widest text-gold-400">Parent portal</p>
+          <h1 className="mt-1 text-3xl font-black tracking-tight">Parent profile unavailable</h1>
+          <p className="mt-1 text-sm font-bold text-gold-400">Parent ID: {parentId}</p>
         </div>
-      </div>
-      <div className="p-12 text-center text-slate-500 font-medium bg-white rounded-xl border border-slate-200">
-        We could not find your detailed parent profile in the database. 
-      </div>
+      </Card>
+      <Card><EmptyNote icon={Users} title="We could not find your detailed parent profile in the database." sub="Contact the school office if this persists." /></Card>
     </div>
   );
 
   return (
-    <div className="space-y-6 pb-32 max-w-6xl mx-auto animation-fade-in">
-      <div className="bg-[#0A192F] rounded-3xl p-8 relative overflow-hidden shadow-lg">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-[#0033A0] rounded-full blur-3xl opacity-50 -mr-20 -mt-20"></div>
-        <div className="relative z-10 text-white">
-          <h1 className="text-3xl font-black tracking-tight">Welcome, {data.fullName}</h1>
-          <p className="text-blue-200 mt-1">Ditmur Academy Parent Portal</p>
+    <div className="mx-auto max-w-6xl space-y-6 pb-32 animation-fade-in">
+      <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-brand-800 via-brand-700 to-brand-600 p-8 text-white shadow-pop">
+        <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-gold-400 opacity-20 blur-3xl" aria-hidden="true" />
+        <div className="relative z-10">
+          <p className="text-xs font-bold uppercase tracking-widest text-gold-400">Parent portal</p>
+          <h1 className="mt-1 text-3xl font-black tracking-tight">Welcome, {data.fullName}</h1>
+          <p className="mt-1 text-sm font-bold text-blue-200">Ditmur Academy — your children’s schooling at a glance</p>
         </div>
-      </div>
+      </Card>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-            <Users className="w-5 h-5 text-[#0033A0]" /> My Wards
-          </h2>
-          <div className="space-y-3">
-            {data.students?.length === 0 ? (
-              <p className="text-slate-500 text-sm">No children linked to your account.</p>
-            ) : (
-              data.students.map((stu: any) => (
-                <div key={stu.id} className="flex items-center justify-between p-3 border border-slate-100 rounded-xl bg-slate-50 hover:bg-slate-100 transition-colors">
-                  <div>
-                    <p className="font-bold text-slate-900">{stu.firstName} {stu.lastName}</p>
-                    <p className="text-xs font-bold text-slate-500 mt-0.5">{stu.class?.name || 'Unassigned'} • {stu.id}</p>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Card>
+          <CardHead icon={Users} title="My wards" sub="Children linked to your account" />
+          {data.students?.length === 0 ? (
+            <EmptyNote icon={Users} title="No children linked to your account." sub="Visit the school office to link your wards." />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {(data.students ?? []).map(stu => (
+                <li key={stu.id} className="flex items-center justify-between gap-4 px-6 py-4">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900">{stu.firstName} {stu.lastName}</p>
+                    <p className="mt-0.5 text-xs font-bold text-slate-500">{stu.class?.name || 'Unassigned'} • {stu.id}</p>
                   </div>
                   <Link
                     href={`/reportsheet/${encodeURIComponent(stu.id)}${stu.class?.id ? `?classId=${encodeURIComponent(stu.class.id)}` : ''}`}
                     aria-label={`Open ${stu.firstName}'s report sheet`}
-                    className="p-2 bg-white text-blue-600 rounded-lg shadow-sm border border-slate-200 hover:text-white hover:bg-[#0033A0]"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-brand-600 shadow-sm transition-colors hover:bg-brand-600 hover:text-white"
                   >
-                    <GraduationCap className="w-4 h-4" />
+                    <GraduationCap className="h-4 w-4" aria-hidden="true" />
                   </Link>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
 
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-            <CreditCard className="w-5 h-5 text-amber-500" /> Financial Overview
-          </h2>
-          <div className="p-6 bg-amber-50 rounded-xl border border-amber-100 text-center mb-4">
-            <p className="text-sm font-bold text-amber-800 uppercase tracking-wider mb-1">Outstanding Balance</p>
-            <p className="text-3xl font-black text-amber-900">Check Invoices</p>
+        <div className="space-y-6">
+          <Card>
+            <CardHead icon={CreditCard} title="Financial overview" sub="Fees and invoices" />
+            <div className="space-y-4 p-6">
+              <div className="rounded-2xl border border-amber-100 bg-amber-50 px-6 py-5 text-center">
+                <p className="text-[10px] font-black uppercase tracking-widest text-amber-700">Outstanding balance</p>
+                <p className="mt-1 text-2xl font-black text-amber-900">Check Invoices</p>
+              </div>
+              <Link href="/payments" className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 text-sm font-bold text-white transition-colors hover:bg-brand-700">
+                View Fee Payments <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </Card>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Link href="/calendar" className="rounded-card border border-slate-200/80 bg-white p-5 shadow-card transition-transform hover:-translate-y-0.5">
+              <CalendarDays className="h-6 w-6 text-brand-600" aria-hidden="true" />
+              <p className="mt-2 text-sm font-bold text-slate-900">School calendar</p>
+            </Link>
+            <Link href="/chat" className="rounded-card border border-slate-200/80 bg-white p-5 shadow-card transition-transform hover:-translate-y-0.5">
+              <MessageCircle className="h-6 w-6 text-emerald-600" aria-hidden="true" />
+              <p className="mt-2 text-sm font-bold text-slate-900">Teacher chat</p>
+            </Link>
           </div>
-          <Link href="/payments" className="w-full flex items-center justify-center gap-2 py-3 bg-[#0033A0] hover:bg-[#002277] text-white rounded-xl font-bold transition-colors">
-            View Fee Payments <ArrowRight className="w-4 h-4" />
-          </Link>
         </div>
       </div>
     </div>

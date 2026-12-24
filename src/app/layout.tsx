@@ -72,7 +72,7 @@ export default async function RootLayout({
       </head>
       <body className={inter.className}>
         <SessionProvider session={session}>
-          <div className="flex h-screen bg-slate-50">
+          <div className="flex h-screen bg-canvas">
             <Sidebar />
             <div className="flex-1 flex flex-col overflow-hidden">
               <Header />

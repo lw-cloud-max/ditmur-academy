@@ -32,6 +32,12 @@ function load(path, session, prisma) {
   const pass = { exports: {} };
   new Function('require', 'module', 'exports', passJs)(key => key === 'crypto' ? require('node:crypto') : require(key), pass, pass.exports);
   deps['@/lib/passwords'] = pass.exports;
+  const statsJs = ts.transpileModule(fs.readFileSync('src/lib/dashboard-stats.ts','utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+  }).outputText;
+  const statsMod = { exports: {} };
+  new Function('require', 'module', 'exports', statsJs)(key => { throw Error('Unexpected dependency: ' + key); }, statsMod, statsMod.exports);
+  deps['@/lib/dashboard-stats'] = statsMod.exports;
   new Function('require', 'module', 'exports', js)(key => {
     if (!(key in deps)) throw Error('Unexpected dependency: ' + key);
     return deps[key];
@@ -90,6 +96,8 @@ test('teachers never trigger revenue aggregation or receive school revenue', asy
     staff: { count: async () => 3, findMany: async () => [] },
     class: { count: async () => 5 },
     academicTerm: { findMany: async () => [] },
+    attendance: { findMany: async () => [] },
+    calendarEvent: { findMany: async () => [] },
     invoice: { aggregate: async () => { throw Error('must not query finance'); }, findMany: async () => { throw Error('must not query invoices'); } }
   };
   const h = load('src/app/api/dashboard/route.ts', teacher, prisma);
@@ -132,6 +140,8 @@ test('dashboard recent activity comes from real records and finance is returned 
     staff: { count: async () => 3, findMany: async () => [] },
     class: { count: async () => 5 },
     academicTerm: { findMany: async () => [{ name: 'First Term', session: '2026-2027', createdAt: yesterday }] },
+    attendance: { findMany: async () => [] },
+    calendarEvent: { findMany: async () => [] },
     invoice: { aggregate: async () => ({ _sum: { amount: 12000 } }), findMany: async () => [] }
   };
   const res = await load('src/app/api/dashboard/route.ts', admin, prisma).GET();
