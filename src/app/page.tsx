@@ -1,12 +1,12 @@
 "use client";
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { 
   ArrowRight, BookOpen, GraduationCap, ShieldCheck, Sparkles, Trophy,
   MapPin, Phone, Mail, ChevronRight, MessageCircle,
   Baby, Heart, Clock, CheckCircle2, Pencil,
-  BookOpenCheck, Smile, ChevronLeft, Pause, Play
+  BookOpenCheck, Smile, ChevronLeft, Pause, Play, CalendarDays, Star, Quote, ClipboardCheck, UserCheck, MonitorPlay
 } from 'lucide-react';
 
 const HERO_SLIDES = [
@@ -38,12 +38,63 @@ const HERO_SLIDES = [
 
 const TICKER_TEXT = 'DITMUR ACADEMY  •  CULTIVATING EXCELLENCE AND DISCIPLINE  •  EARLY YEARS  •  PRIMARY  •  SECONDARY  •  EXPLORE OUR PROGRAMMES  •  ASK ABOUT ADMISSIONS  •  ';
 
+type PublicStats = { students: number; staff: number; classes: number } | null;
+type LandingEvent = { id: string; title: string; type?: string | null; description?: string | null; date: string };
+
+const ADMISSION_STEPS = [
+  { icon: MessageCircle, title: 'Make an enquiry', text: 'Send the online form or message us on WhatsApp — tell us a little about your child.' },
+  { icon: ClipboardCheck, title: 'Entrance assessment', text: 'Your child takes a gentle, age-appropriate assessment so we can place them well.' },
+  { icon: UserCheck, title: 'Meet the team', text: 'We chat with you and your child, answer your questions and share the next steps.' },
+  { icon: GraduationCap, title: 'Enrol & resume', text: 'Complete enrolment, meet your child’s class teacher, and welcome to Ditmur.' }
+];
+
+const GALLERY = [
+  { src: '/images/primary/classroom-lesson-wide.webp', alt: 'Primary pupils engaged in a classroom lesson at Ditmur Academy', label: 'Primary classroom', href: '/programs/primary' },
+  { src: '/images/primary/group-activity.webp', alt: 'Primary pupils learning together in a group activity', label: 'Learning together', href: '/programs/primary' },
+  { src: '/images/secondary/laboratory.webp', alt: 'Secondary students exploring science in the laboratory', label: 'Science laboratory', href: '/programs/secondary' },
+  { src: '/images/secondary/class-discussion.webp', alt: 'Secondary students taking part in a class discussion', label: 'Class discussions', href: '/programs/secondary' },
+  { src: '/images/creche/room-play-shelf.webp', alt: 'Colourful Early Years play and learning shelves', label: 'Early Years play space', href: '/programs/creche' },
+  { src: '/images/primary/guided-reading.webp', alt: 'Guided reading session in Primary School', label: 'Guided reading', href: '/programs/primary' }
+];
+
+// TODO(owner): replace these placeholder testimonials with real parent quotes (and names/photos) when collected.
+const TESTIMONIALS = [
+  { quote: 'The teachers know my child by name, by strength and by dream. We always know exactly how she is doing — through the portal, at pickup, everywhere.', attribution: 'Parent of a Primary pupil' },
+  { quote: 'Discipline here is calm and consistent, and the academics are serious. My son works harder and is prouder than he has ever been.', attribution: 'Parent of a Secondary student' },
+  { quote: 'Our little one runs to school every morning. The care staff give our family complete peace of mind.', attribution: 'Early Years parent' }
+];
+
+/** Fades content up the first time it scrolls into view (motion-safe CSS). */
+function Reveal({ children, className = '', delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setVisible(true); observer.disconnect(); }
+    }, { threshold: 0.12 });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={ref} style={{ transitionDelay: `${delay}ms` }} className={`ditmur-reveal ${visible ? 'ditmur-reveal-visible' : ''} ${className}`}>
+      {children}
+    </div>
+  );
+}
+
 export default function LandingPage() {
   const [activeSlide, setActiveSlide] = useState(0);
   const [carouselPaused, setCarouselPaused] = useState(false);
   const [tickerPaused, setTickerPaused] = useState(false);
   const [carouselHovered, setCarouselHovered] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [publicStats, setPublicStats] = useState<PublicStats>(null);
+  const [events, setEvents] = useState<LandingEvent[]>([]);
+  const [statsInView, setStatsInView] = useState(false);
+  const [displayStats, setDisplayStats] = useState({ students: 0, staff: 0, classes: 0 });
+  const statsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -66,8 +117,55 @@ export default function LandingPage() {
     nextPhoto.src = window.matchMedia('(min-width: 1024px)').matches ? next.desktop : next.mobile;
   }, [activeSlide]);
 
+  useEffect(() => {
+    // Live numbers and calendar dates for the stats band and events section.
+    const controller = new AbortController();
+    fetch('/api/public-stats', { signal: controller.signal, cache: 'no-store' })
+      .then(res => res.ok ? res.json() : null)
+      .then(result => { if (result?.success) setPublicStats(result.data); })
+      .catch(() => undefined);
+    fetch('/api/calendar', { signal: controller.signal, cache: 'no-store' })
+      .then(res => res.ok ? res.json() : null)
+      .then(result => { if (result?.success && Array.isArray(result.data)) setEvents(result.data); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const band = statsRef.current;
+    if (!band) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setStatsInView(true); observer.disconnect(); }
+    }, { threshold: 0.3 });
+    observer.observe(band);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!publicStats || !statsInView) return;
+    let frame = 0;
+    const started = performance.now();
+    const duration = reducedMotion ? 0 : 1200;
+    const tick = (now: number) => {
+      const progress = duration === 0 ? 1 : Math.min((now - started) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplayStats({
+        students: Math.round(publicStats.students * eased),
+        staff: Math.round(publicStats.staff * eased),
+        classes: Math.round(publicStats.classes * eased)
+      });
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [publicStats, statsInView, reducedMotion]);
+
   const changeSlide = (index: number) => setActiveSlide((index + HERO_SLIDES.length) % HERO_SLIDES.length);
   const slide = HERO_SLIDES[activeSlide];
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const upcomingEvents = events.filter(event => new Date(event.date) >= startOfToday).slice(0, 3);
+  const yearsServing = Math.max(new Date().getFullYear() - 2014, 1);
   return (
     <div className="min-h-screen bg-white font-sans selection:bg-[#0033A0] selection:text-white">
       <style>{`
@@ -76,6 +174,14 @@ export default function LandingPage() {
         .ditmur-ticker-track { animation: ditmurTicker 32s linear infinite; }
         .ditmur-ticker:hover .ditmur-ticker-track { animation-play-state: paused !important; }
         .ditmur-slide { animation: ditmurFade .45s ease-out both; }
+        html { scroll-behavior: smooth; }
+        div[id], footer[id] { scroll-margin-top: 88px; }
+        .ditmur-reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
+        .ditmur-reveal-visible { opacity: 1; transform: none; }
+        @media (prefers-reduced-motion: reduce) {
+          html { scroll-behavior: auto; }
+          .ditmur-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+        }
         @media (prefers-reduced-motion: reduce) {
           .ditmur-ticker { overflow-x: auto; }
           .ditmur-ticker-track, .ditmur-slide { animation: none !important; transform: none !important; }
@@ -115,7 +221,7 @@ export default function LandingPage() {
       </div>
 
       {/* Navigation */}
-      <nav className="absolute inset-x-0 top-9 md:top-[72px] z-50 flex w-full items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 shadow-sm sm:gap-4 sm:px-6 lg:px-12" aria-label="Public site navigation">
+      <nav className="sticky top-0 z-50 flex w-full items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur sm:gap-4 sm:px-6 lg:px-12" aria-label="Public site navigation">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-white sm:h-14 sm:w-14">
             <img src="/logo.jpg" alt="Ditmur Academy crest" className="h-full w-full object-contain" />
@@ -129,6 +235,7 @@ export default function LandingPage() {
           <Link href="#about" className="text-slate-700 hover:text-[#0033A0] font-medium transition-colors">About</Link>
           <Link href="#programs" className="text-slate-700 hover:text-[#0033A0] font-medium transition-colors">Programs</Link>
           <Link href="#admissions" className="text-slate-700 hover:text-[#0033A0] font-medium transition-colors">Admissions</Link>
+          <Link href="#events" className="text-slate-700 hover:text-[#0033A0] font-medium transition-colors">Events</Link>
           <Link href="#school-life" className="text-slate-700 hover:text-[#0033A0] font-medium transition-colors">School Life</Link>
           <Link href="#contact" className="text-slate-700 hover:text-[#0033A0] font-medium transition-colors">Contact</Link>
         </div>
@@ -143,7 +250,7 @@ export default function LandingPage() {
       </nav>
 
       {/* Hero Section */}
-      <div className="relative pt-32 pb-16 lg:pt-36 lg:pb-20 px-4 sm:px-6 lg:px-12 bg-gradient-to-br from-slate-50 to-blue-50 overflow-hidden">
+      <div className="relative pt-14 pb-16 lg:pt-20 lg:pb-24 px-4 sm:px-6 lg:px-12 bg-gradient-to-br from-slate-50 to-blue-50 overflow-hidden">
         <div className="absolute top-0 right-0 w-[800px] h-[800px] bg-[#0033A0] rounded-full blur-[150px] opacity-5 -mr-64 -mt-64"></div>
         <div className="absolute bottom-0 left-0 w-[600px] h-[600px] bg-[#FFD700] rounded-full blur-[150px] opacity-5 -ml-64 -mb-64"></div>
         
@@ -153,7 +260,7 @@ export default function LandingPage() {
               <Sparkles className="w-4 h-4 text-[#FFD700]" /> Explore admission options
             </div>
             <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-[4rem] font-black text-[#0A192F] leading-[1.08] mb-4 tracking-tight">
-              Cultivating <span className="text-[#0033A0]">Excellence</span> <br/>& Discipline.
+              Cultivating <span className="relative whitespace-nowrap text-[#0033A0]">Excellence<span aria-hidden="true" className="absolute -bottom-1 left-0 h-2 w-full rounded-full bg-[#FFD700]" /></span> <br/>& Discipline.
             </h1>
             <p className="text-base sm:text-lg text-slate-600 mb-6 max-w-lg leading-relaxed">
               From Early Years through secondary school, Ditmur Academy provides a caring education that builds strong foundations, nurtures creativity, and prepares your child for a successful future.
@@ -191,6 +298,9 @@ export default function LandingPage() {
                     {slide.detail} <ArrowRight className="w-4 h-4" />
                   </Link>
                 </div>
+                <Link href="/apply" className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#FFD700] px-3 py-1.5 text-[11px] font-black uppercase tracking-wide text-[#0A192F] shadow-md transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-white">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Admissions Open
+                </Link>
                 <div className="absolute right-3 top-3 flex gap-2">
                   <button type="button" onClick={() => changeSlide(activeSlide - 1)} aria-label="Previous school photo"
                     className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0A192F]/75 text-white backdrop-blur-sm hover:bg-[#0033A0] focus-visible:outline-2 focus-visible:outline-white">
@@ -237,6 +347,26 @@ export default function LandingPage() {
               <p className="text-[11px] sm:text-sm text-slate-600 font-medium leading-tight mt-1">Secondary School</p>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Live school numbers */}
+      <div ref={statsRef} className="relative overflow-hidden bg-gradient-to-r from-[#0A192F] via-[#002277] to-[#0033A0] px-6 py-12 lg:px-12">
+        <div aria-hidden="true" className="absolute -left-20 -top-24 h-64 w-64 rounded-full bg-[#FFD700] opacity-10 blur-3xl" />
+        <div aria-hidden="true" className="absolute -right-16 -bottom-28 h-64 w-64 rounded-full bg-[#FFD700] opacity-10 blur-3xl" />
+        <div className="relative z-10 mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-10 text-center lg:grid-cols-4">
+          {[
+            { value: publicStats ? displayStats.students.toLocaleString() : '—', label: 'Active pupils' },
+            { value: publicStats ? displayStats.staff.toLocaleString() : '—', label: 'Dedicated teachers & staff' },
+            { value: publicStats ? displayStats.classes.toLocaleString() : '—', label: 'Classes across sections' },
+            { value: `${yearsServing}+`, label: 'Years serving families' }
+          ].map(stat => (
+            <div key={stat.label}>
+              <p className="text-4xl font-black tracking-tight text-white lg:text-5xl">{stat.value}</p>
+              <span aria-hidden="true" className="mx-auto mt-3 block h-1 w-10 rounded-full bg-[#FFD700]" />
+              <p className="mt-3 text-sm font-semibold text-blue-200">{stat.label}</p>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -349,6 +479,21 @@ export default function LandingPage() {
             Give your child the best start in life. At Ditmur Academy, we don&apos;t just teach—we inspire, nurture, and prepare 
             young minds for a bright future. Join our family today!
           </p>
+          <div className="mx-auto mb-12 grid max-w-6xl grid-cols-1 gap-4 text-left sm:grid-cols-2 lg:grid-cols-4">
+            {ADMISSION_STEPS.map((step, index) => {
+              const Icon = step.icon;
+              return (
+                <div key={step.title} className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-sm transition-colors hover:border-[#FFD700]/40">
+                  <span aria-hidden="true" className="absolute right-4 top-3 text-4xl font-black text-white/10">{index + 1}</span>
+                  <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFD700] text-[#0A192F]">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="mb-2 font-bold text-white">{step.title}</h3>
+                  <p className="text-sm leading-relaxed text-blue-200">{step.text}</p>
+                </div>
+              );
+            })}
+          </div>
           <Link href="/apply" className="inline-flex items-center gap-2 px-10 py-5 bg-[#FFD700] hover:bg-[#e6c200] text-slate-900 rounded-xl font-black text-lg transition-all shadow-lg hover:shadow-xl hover:-translate-y-1">
             Ask About Admissions <ArrowRight className="w-5 h-5" />
           </Link>
@@ -444,7 +589,7 @@ export default function LandingPage() {
             <p className="text-slate-600 max-w-2xl mx-auto text-lg">We provide a holistic education that develops the whole child.</p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
             <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm hover:shadow-xl transition-all duration-300">
               <div className="w-14 h-14 bg-blue-50 text-[#0033A0] rounded-2xl flex items-center justify-center mb-6">
                 <BookOpen className="w-7 h-7" />
@@ -468,6 +613,112 @@ export default function LandingPage() {
               <h3 className="text-xl font-bold text-slate-900 mb-3">Safe & Secure</h3>
               <p className="text-slate-600 leading-relaxed">Your child&apos;s safety is our priority. We maintain a secure, clean, and welcoming environment for all students.</p>
             </div>
+
+            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm hover:shadow-xl transition-all duration-300">
+              <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mb-6">
+                <MonitorPlay className="w-7 h-7" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 mb-3">Modern Digital Learning</h3>
+              <p className="text-slate-600 leading-relaxed">CBT examinations, an AI study tutor and a parent portal keep families connected to learning — in school and at home.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Upcoming events — live from the school calendar */}
+      <div id="events" className="py-24 px-6 lg:px-12 bg-white">
+        <div className="max-w-7xl mx-auto">
+          <Reveal className="text-center mb-12">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0033A0]/10 text-[#0033A0] text-xs font-bold uppercase tracking-wider mb-4">
+              <CalendarDays className="w-4 h-4 text-[#FFD700]" /> Upcoming at Ditmur
+            </div>
+            <h2 className="text-4xl lg:text-5xl font-black text-[#0A192F] mb-4">School Events & Dates</h2>
+            <p className="text-slate-600 max-w-2xl mx-auto text-lg">The next dates on our school calendar — published live by the school office.</p>
+          </Reveal>
+          {upcomingEvents.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {upcomingEvents.map(event => (
+                <article key={event.id} className="flex gap-4 rounded-3xl border border-slate-200 bg-slate-50/70 p-6 transition-shadow hover:shadow-lg">
+                  <span className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-[#0033A0] text-white shadow-md">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-[#FFD700]">{new Date(event.date).toLocaleDateString(undefined, { month: 'short' })}</span>
+                    <span className="text-2xl font-black leading-none">{new Date(event.date).getDate()}</span>
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-slate-900">{event.title}</h3>
+                    {event.type && <p className="mt-1 text-[10px] font-black uppercase tracking-wider text-[#0033A0]">{event.type}</p>}
+                    {event.description && <p className="mt-2 text-sm text-slate-600 line-clamp-3">{event.description}</p>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <Reveal className="mx-auto max-w-3xl rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-8 text-center">
+              <CalendarDays className="mx-auto h-10 w-10 text-[#0033A0]" aria-hidden="true" />
+              <h3 className="mt-4 text-xl font-black text-[#0A192F]">Admissions are open for the new session</h3>
+              <p className="mx-auto mt-2 max-w-xl text-slate-600">New calendar dates are published through the session. Ask our admissions team what is coming up — and how your child can join us.</p>
+              <Link href="/apply" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#FFD700] px-6 py-3 font-black text-[#0A192F] shadow-md transition-all hover:-translate-y-0.5 hover:bg-[#e6c200] focus-visible:outline-2 focus-visible:outline-[#0033A0]">
+                Ask about admissions <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Reveal>
+          )}
+        </div>
+      </div>
+
+      {/* Gallery */}
+      <div id="gallery" className="py-24 px-6 lg:px-12 bg-slate-50">
+        <div className="max-w-7xl mx-auto">
+          <Reveal className="text-center mb-12">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0033A0]/10 text-[#0033A0] text-xs font-bold uppercase tracking-wider mb-4">
+              Life at Ditmur
+            </div>
+            <h2 className="text-4xl lg:text-5xl font-black text-[#0A192F] mb-4">Moments from School</h2>
+            <p className="text-slate-600 max-w-2xl mx-auto text-lg">Real classrooms, real curiosity — a glimpse inside our Early Years, Primary and Secondary sections.</p>
+          </Reveal>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {GALLERY.map(item => (
+              <Link key={item.src} href={item.href} className="group relative block overflow-hidden rounded-3xl shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0033A0]">
+                <div className="aspect-[4/3] w-full overflow-hidden bg-[#0A192F]">
+                  <img src={item.src} alt={item.alt} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                </div>
+                <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0A192F]/85 to-transparent" />
+                <span className="absolute bottom-4 left-4 font-bold text-white drop-shadow">{item.label}</span>
+                <span className="absolute bottom-4 right-4 inline-flex items-center gap-1 text-sm font-bold text-[#FFD700] opacity-0 transition-opacity group-hover:opacity-100">
+                  Explore <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Testimonials */}
+      <div className="py-24 px-6 lg:px-12 bg-white">
+        <div className="max-w-7xl mx-auto">
+          <Reveal className="text-center mb-12">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0033A0]/10 text-[#0033A0] text-xs font-bold uppercase tracking-wider mb-4">
+              Parent Voices
+            </div>
+            <h2 className="text-4xl lg:text-5xl font-black text-[#0A192F] mb-4">What Our Families Say</h2>
+            <p className="text-slate-600 max-w-2xl mx-auto text-lg">The Ditmur family in their own words.</p>
+          </Reveal>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {TESTIMONIALS.map(item => (
+              <figure key={item.attribution} className="flex flex-col rounded-3xl border border-slate-200 bg-slate-50/70 p-8 shadow-sm transition-shadow hover:shadow-lg">
+                <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFD700]/20 text-[#b89100]">
+                  <Quote className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="mb-3 flex gap-1" aria-label="Rated 5 out of 5">
+                  {[1, 2, 3, 4, 5].map(star => (
+                    <Star key={star} className="h-4 w-4 fill-[#FFD700] text-[#FFD700]" aria-hidden="true" />
+                  ))}
+                </span>
+                <blockquote className="flex-1 leading-relaxed text-slate-700">“{item.quote}”</blockquote>
+                <figcaption className="mt-5 border-t border-slate-200 pt-4">
+                  <span className="block font-bold text-[#0A192F]">{item.attribution}</span>
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400">Ditmur Academy family</span>
+                </figcaption>
+              </figure>
+            ))}
           </div>
         </div>
       </div>
@@ -496,8 +747,8 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
             <div>
               <div className="flex items-center gap-3 mb-6">
-                <div className="w-12 h-12 flex items-center justify-center">
-                  <img src="/logo.jpg" alt="Ditmur Academy" className="w-full h-full object-contain mix-blend-screen" />
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/20 bg-white shadow-sm">
+                  <img src="/logo.jpg" alt="Ditmur Academy crest" className="h-full w-full scale-[1.85] object-contain" />
                 </div>
                 <div>
                   <span className="font-serif font-black text-white text-lg tracking-widest uppercase">Ditmur</span>
@@ -523,9 +774,9 @@ export default function LandingPage() {
             <div>
               <h3 className="font-bold text-lg mb-6">Quick Links</h3>
               <ul className="space-y-3">
-                {['About Us', 'Programs', 'Admissions', 'School Life', 'Contact'].map((link, i) => (
-                  <li key={i}>
-                    <a href="#" className="text-blue-300 hover:text-[#FFD700] transition-colors text-sm">{link}</a>
+                {[['About Us', '#about'], ['Programs', '#programs'], ['Admissions', '#admissions'], ['School Life', '#school-life'], ['Events', '#events'], ['Contact', '#contact']].map(([link, href]) => (
+                  <li key={link}>
+                    <a href={href} className="text-blue-300 hover:text-[#FFD700] transition-colors text-sm">{link}</a>
                   </li>
                 ))}
               </ul>
@@ -534,9 +785,9 @@ export default function LandingPage() {
             <div>
               <h3 className="font-bold text-lg mb-6">Programs</h3>
               <ul className="space-y-3">
-                {['Early Years', 'Primary School', 'Secondary School', 'After School Care', 'Holiday Programs'].map((link, i) => (
-                  <li key={i}>
-                    <a href="#" className="text-blue-300 hover:text-[#FFD700] transition-colors text-sm">{link}</a>
+                {[['Early Years', '/programs/creche'], ['Primary School', '/programs/primary'], ['Secondary School', '/programs/secondary'], ['After School Care', '#admissions'], ['Holiday Programs', '#admissions']].map(([link, href]) => (
+                  <li key={link}>
+                    <a href={href} className="text-blue-300 hover:text-[#FFD700] transition-colors text-sm">{link}</a>
                   </li>
                 ))}
               </ul>
