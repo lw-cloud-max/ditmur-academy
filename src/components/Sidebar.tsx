@@ -97,19 +97,27 @@ export default function Sidebar({ isMobile = false }: { isMobile?: boolean }) {
     .filter(item => item.path !== '/sms-notifications' || (userRole === 'ADMIN' && session?.user?.id === 'admin-1'))
     .filter(item => item.path !== '/email-center' || (userRole === 'ADMIN' && session?.user?.id === 'admin-1'));
 
+  const roleLabel = session?.user?.staffRole === 'ACCOUNTANT_TEACHER' ? 'Accountant & Teacher'
+    : userRole === 'STAFF' ? 'Staff' : userRole.charAt(0) + userRole.slice(1).toLowerCase();
+
   return (
-    <aside className={`w-64 bg-gradient-to-b from-[#0A192F] to-[#001744] text-white h-screen min-h-0 shrink-0 flex flex-col border-r border-[#0033A0]/50 shadow-xl ${isMobile ? '' : 'hidden md:flex'}`}>
-      <div className="p-5 flex items-center gap-3 border-b border-[#112240] shrink-0 bg-[#0A192F]">
-        <div className="w-14 h-14 flex items-center justify-center flex-shrink-0">
-          <img src="/logo.jpg" alt="Ditmur Academy" className="w-full h-full object-contain mix-blend-screen" />
-        </div>
-        <div>
-          <h1 className="text-base font-black tracking-tight text-white uppercase leading-tight drop-shadow-md">Ditmur<br/><span className="text-[#FFD700]">Academy</span></h1>
-        </div>
+    <aside className={`w-72 bg-white h-screen min-h-0 shrink-0 flex-col border-r border-slate-200/80 ${isMobile ? '' : 'hidden md:flex'}`}>
+      <div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-4">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-800 shadow-sm">
+          <img src="/logo.jpg" alt="Ditmur Academy" className="h-8 w-8 object-contain mix-blend-screen" />
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-black uppercase tracking-tight text-brand-800">Ditmur <span className="text-gold-500">Academy</span></span>
+          <span className="block truncate text-[11px] font-bold text-slate-400">{roleLabel} workspace</span>
+        </span>
       </div>
       
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-4 custom-scrollbar">
         <GroupedMenu key={pathname} idPrefix="desktop-menu" items={activeMenu as MenuItem[]} pathname={pathname} />
+      </div>
+
+      <div className="shrink-0 border-t border-slate-100 px-5 py-3">
+        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-300">Cultivating Excellence &amp; Discipline</p>
       </div>
     </aside>
   );

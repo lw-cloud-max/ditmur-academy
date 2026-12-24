@@ -147,14 +147,14 @@ export default function MobileNav() {
           onClick={closeMenu} className="absolute inset-0 h-full w-full cursor-default bg-black/60 backdrop-blur-sm" />
         <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="portal-navigation-title"
           id="portal-navigation-dialog" tabIndex={-1}
-          className="absolute inset-y-0 left-0 flex h-[100dvh] max-h-screen w-80 max-w-[85vw] min-w-0 flex-col bg-gradient-to-b from-[#0A192F] to-[#001744] text-white shadow-2xl">
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#112240] p-4">
+          className="absolute inset-y-0 left-0 flex h-[100dvh] max-h-screen w-80 max-w-[85vw] min-w-0 flex-col bg-white text-slate-800 shadow-2xl">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 p-4">
             <div className="flex min-w-0 items-center gap-3">
-              <img src="/logo.jpg" alt="" className="h-10 w-10 shrink-0 object-contain mix-blend-screen" />
-              <h2 id="portal-navigation-title" className="text-sm font-black uppercase leading-tight">Ditmur <span className="text-[#FFD700]">Academy</span><span className="block text-[10px] text-slate-200">Portal navigation</span></h2>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-800"><img src="/logo.jpg" alt="" className="h-7 w-7 object-contain mix-blend-screen" /></span>
+              <h2 id="portal-navigation-title" className="text-sm font-black uppercase leading-tight text-brand-800">Ditmur <span className="text-gold-500">Academy</span><span className="block text-[10px] font-bold text-slate-400">Portal navigation</span></h2>
             </div>
             <button ref={closeButton} type="button" aria-label="Close portal navigation" onClick={closeMenu}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD700]">
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
               <X aria-hidden="true" className="h-5 w-5" />
             </button>
           </div>

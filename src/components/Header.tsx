@@ -1,8 +1,9 @@
-import { Bell } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 import MobileNav from './MobileNav';
 import LogoutButton from './LogoutButton';
+import HeaderCrumbs from './HeaderCrumbs';
 
 export default async function Header() {
   const session = await auth();
@@ -23,22 +24,23 @@ export default async function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-200 h-16 flex items-center justify-between px-4 lg:px-8 shrink-0 shadow-sm">
-      <div className="flex items-center gap-4">
+    <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-md lg:px-8">
+      <div className="flex min-w-0 items-center gap-4">
         <MobileNav />
+        <HeaderCrumbs />
       </div>
       
-      <div className="flex items-center gap-4">
-        <button className="relative p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors">
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border border-white"></span>
-        </button>
-        <div className="flex items-center gap-3 border-l border-slate-200 pl-4 ml-2">
-          <div className="hidden md:block text-right">
-            <p className="text-sm font-bold text-slate-700">{userName}</p>
-            <p className="text-xs font-bold text-[#0033A0] uppercase tracking-wider">{session?.user?.staffRole === 'ACCOUNTANT_TEACHER' ? 'ACCOUNTANT & TEACHER' : userRole}</p>
+      <div className="flex items-center gap-3">
+        <span className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-500 md:flex">
+          <CalendarDays className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
+          {new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+        </span>
+        <div className="flex items-center gap-3 border-l border-slate-200 pl-3 ml-1">
+          <div className="hidden text-right md:block">
+            <p className="text-sm font-bold text-slate-800">{userName}</p>
+            <p className="text-[10px] font-black uppercase tracking-wider text-brand-600">{session?.user?.staffRole === 'ACCOUNTANT_TEACHER' ? 'ACCOUNTANT & TEACHER' : userRole}</p>
           </div>
-          <div className="w-10 h-10 bg-gradient-to-br from-blue-100 to-blue-200 text-[#0033A0] shadow-inner border border-blue-300 flex items-center justify-center rounded-full font-black text-sm">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-sm font-black text-brand-700 shadow-[inset_0_0_0_1px_var(--color-brand-100)]">
             {getInitials(userName)}
           </div>
           

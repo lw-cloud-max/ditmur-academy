@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { BookOpen, GraduationCap, Trophy, MonitorPlay, Loader2, Calendar, Bot, Sparkles, ArrowRight } from 'lucide-react';
+import { BookOpen, GraduationCap, Trophy, MonitorPlay, Loader2, Calendar, Bot, Sparkles, ArrowRight, FolderOpen, Gamepad2 } from 'lucide-react';
 import Link from 'next/link';
+import { Badge, Card, CardHead, EmptyNote, StatCard } from '@/components/ui/primitives';
 
 type DashboardStudent = { id: string; firstName: string; lastName: string; imageUrl: string | null;
   class: { name: string } | null; grades: unknown[] };
@@ -11,6 +12,15 @@ type DashboardExam = { id: string; title: string; kind: 'new' | 'legacy';
   subject: { name: string } | null; startTime?: string | null };
 type DashboardData = { student: DashboardStudent; average: string; cbtExamsTaken: number;
   publishedResultCount: number; upcomingExams: DashboardExam[] };
+
+const STATUS_BADGE: Record<DashboardExam['status'], { tone: string; label: string }> = {
+  completed: { tone: 'green', label: 'Completed' },
+  available: { tone: 'blue', label: 'Ready to start' },
+  in_progress: { tone: 'amber', label: 'In progress' },
+  scheduled: { tone: 'slate', label: 'Not started yet' },
+  ended: { tone: 'rose', label: 'Exam ended' },
+  no_questions: { tone: 'slate', label: 'No questions yet' }
+};
 
 export default function StudentDashboard({ studentId }: { studentId: string }) {
   const cleanId = studentId ? encodeURIComponent(studentId.toUpperCase().trim()) : '';
@@ -29,163 +39,116 @@ export default function StudentDashboard({ studentId }: { studentId: string }) {
       .catch(err => {
         if (current && err.name !== 'AbortError') setView({ id: cleanId, data: null, error: 'Could not load dashboard. Please refresh and try again.' });
       });
-    return () => { current = false; controller.abort(); };
+    return () => { current = false; controller.abort(); }
   }, [cleanId]);
 
   if (!cleanId) return <div className="p-12 text-center text-slate-500 font-medium">Student profile not found.</div>;
-  if (!view || view.id !== cleanId) return <div className="p-20 flex justify-center"><Loader2 className="w-12 h-12 text-[#0033A0] animate-spin" /></div>;
+  if (!view || view.id !== cleanId) return <div className="p-20 flex justify-center"><Loader2 className="w-12 h-12 text-brand-600 animate-spin" /></div>;
   if (view.error) return <div role="alert" className="p-12 text-center text-red-700 font-medium">{view.error}</div>;
   if (!view.data?.student) return <div className="p-12 text-center text-slate-500 font-medium">Student profile not found.</div>;
 
   const { student, average, upcomingExams, publishedResultCount, cbtExamsTaken } = view.data;
 
   return (
-    <div className="space-y-6 pb-32 max-w-6xl mx-auto animation-fade-in">
-      
-      {/* HEADER */}
-      <div className="bg-gradient-to-br from-[#0A192F] via-[#002277] to-[#0033A0] rounded-3xl p-8 relative overflow-hidden shadow-xl">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-[#FFD700] rounded-full blur-3xl opacity-20 -mr-20 -mt-20"></div>
-        <div className="absolute bottom-0 left-0 w-48 h-48 bg-blue-400 rounded-full blur-3xl opacity-10 -ml-12 -mb-12"></div>
-        
-        <div className="relative z-10 flex flex-col md:flex-row items-center gap-6">
-          <div className="w-24 h-24 rounded-full border-4 border-white/20 bg-white/10 overflow-hidden relative shrink-0 backdrop-blur-md">
+    <div className="mx-auto max-w-7xl space-y-6 pb-32 animation-fade-in">
+
+      {/* HERO */}
+      <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-brand-800 via-brand-700 to-brand-600 p-8 text-white shadow-pop">
+        <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-gold-400 opacity-20 blur-3xl" aria-hidden="true" />
+        <div className="relative z-10 flex flex-col items-center gap-6 md:flex-row">
+          <div className="h-24 w-24 shrink-0 overflow-hidden rounded-3xl border-2 border-white/25 bg-white/10 backdrop-blur-md">
             {student.imageUrl ? (
-              <img src={student.imageUrl} alt="" className="w-full h-full object-cover" />
+              <img src={student.imageUrl} alt="" className="h-full w-full object-cover" />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-white font-black text-2xl">
+              <div className="flex h-full w-full items-center justify-center text-3xl font-black text-gold-400">
                 {student.firstName[0]}{student.lastName[0]}
               </div>
             )}
           </div>
-          <div className="text-center md:text-left text-white">
-            <h1 className="text-3xl font-black tracking-tight">Welcome back, {student.firstName}! 👋</h1>
-            <p className="text-[#FFD700] font-bold tracking-wide mt-1">{student.id} • {student.class?.name || 'Unassigned'}</p>
-            <p className="text-blue-200 text-sm mt-2">Ready to continue learning?</p>
+          <div className="text-center md:text-left">
+            <p className="text-xs font-bold uppercase tracking-widest text-gold-400">Student workspace</p>
+            <h1 className="mt-1 text-3xl font-black tracking-tight">Welcome back, {student.firstName}! 👋</h1>
+            <p className="mt-1 text-sm font-bold text-blue-200">{student.id} • {student.class?.name || 'Unassigned'}</p>
           </div>
         </div>
-      </div>
+      </Card>
 
       {/* AI TUTOR PROMO */}
-      <Link href="/ai-tutor" className="group block bg-gradient-to-r from-[#FFD700] to-[#FFA500] rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all hover:-translate-y-1">
+      <Link href="/ai-tutor" className="group block rounded-card bg-gradient-to-r from-gold-400 to-amber-500 p-6 shadow-pop transition-transform hover:-translate-y-0.5">
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-md group-hover:scale-110 transition-transform">
-            <Bot className="w-8 h-8 text-white" />
-          </div>
-          <div className="flex-1">
-            <h3 className="text-xl font-black text-white flex items-center gap-2">
-              <Sparkles className="w-5 h-5" /> AI Tutor Now Available!
-            </h3>
-            <p className="text-white/80 text-sm mt-1">Get instant help with any subject. Ask questions, understand concepts, and ace your exams!</p>
-          </div>
-          <ArrowRight className="w-6 h-6 text-white group-hover:translate-x-2 transition-transform" />
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/25 backdrop-blur-md transition-transform group-hover:scale-110">
+            <Bot className="h-7 w-7 text-white" aria-hidden="true" />
+          </span>
+          <span className="flex-1">
+            <span className="flex items-center gap-2 text-lg font-black text-white"><Sparkles className="h-5 w-5" /> AI Tutor Now Available!</span>
+            <span className="mt-0.5 block text-sm font-semibold text-white/85">Get instant help with any subject. Ask questions, understand concepts, and ace your exams!</span>
+          </span>
+          <ArrowRight className="h-6 w-6 text-white transition-transform group-hover:translate-x-2" aria-hidden="true" />
         </div>
       </Link>
 
       {/* QUICK STATS */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow group">
-          <div className="flex items-center gap-4">
-            <div className="p-4 bg-emerald-100 text-emerald-600 rounded-xl group-hover:scale-110 transition-transform">
-              <GraduationCap className="w-8 h-8" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-500 uppercase">Current Average</p>
-              <h3 className="text-3xl font-black text-slate-900">{publishedResultCount ? `${average}%` : 'Awaiting approval'}</h3>
-            </div>
-          </div>
-        </div>
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow group">
-          <div className="flex items-center gap-4">
-            <div className="p-4 bg-amber-100 text-amber-600 rounded-xl group-hover:scale-110 transition-transform">
-              <Trophy className="w-8 h-8" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-500 uppercase">CBT Exams Taken</p>
-              <h3 className="text-3xl font-black text-slate-900">{cbtExamsTaken}</h3>
-            </div>
-          </div>
-        </div>
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow group">
-          <div className="flex items-center gap-4">
-            <div className="p-4 bg-blue-100 text-blue-600 rounded-xl group-hover:scale-110 transition-transform">
-              <BookOpen className="w-8 h-8" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-500 uppercase">Published Subject Results</p>
-              <h3 className="text-3xl font-black text-slate-900">{student.grades.length}</h3>
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <StatCard label="Current average" value={publishedResultCount ? `${average}%` : 'Awaiting approval'} sub={publishedResultCount ? 'approved results' : 'no published results yet'} icon={GraduationCap} tone="green" />
+        <StatCard label="CBT exams taken" value={cbtExamsTaken} sub="completed attempts" icon={Trophy} tone="amber" />
+        <StatCard label="Published subject results" value={student.grades.length} sub="on your report sheet" icon={BookOpen} tone="blue" />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* UPCOMING EXAMS */}
-        <div className="lg:col-span-2 space-y-4">
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <MonitorPlay className="w-5 h-5 text-[#0033A0]" /> Upcoming Assessments
-          </h2>
+        <Card className="lg:col-span-2">
+          <CardHead icon={MonitorPlay} title="Upcoming assessments" sub="Exams you can start or finish" />
           {upcomingExams.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 text-center text-slate-500">
-              <MonitorPlay className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <p className="font-bold">No active exams.</p>
-              <p className="text-sm">Enjoy your study time! 📚</p>
-            </div>
+            <EmptyNote icon={MonitorPlay} title="No active exams." sub="Enjoy your study time! 📚" />
           ) : (
-            upcomingExams.map((exam: DashboardExam) => {
-              const isCompleted = exam.status === 'completed';
-              const canStart = exam.status === 'available' || exam.status === 'in_progress';
-              const href = exam.kind === 'new' ? `/my-exams/${encodeURIComponent(exam.id)}/take` : '/cbt';
-              const statusText = exam.status === 'scheduled' ? 'Not started yet'
-                : exam.status === 'ended' ? 'Exam ended'
-                : exam.status === 'no_questions' ? 'No questions available yet' : '';
-              return (
-                <div key={`${exam.kind}-${exam.id}`} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                  <div>
-                    <h3 className="font-bold text-lg text-slate-900">{exam.title}</h3>
-                    <p className="text-sm text-[#0033A0] font-medium">{exam.subject?.name}</p>
-                    {exam.status === 'scheduled' && exam.startTime && <p className="text-xs text-slate-500 mt-1">Starts: {new Date(exam.startTime).toLocaleString()}</p>}
-                  </div>
-                  {isCompleted ? (
-                    <span className="px-4 py-2 bg-emerald-50 text-emerald-700 font-bold text-sm rounded-lg flex items-center gap-2">✓ Completed</span>
-                  ) : canStart ? (
-                    <Link href={href} className="px-6 py-2.5 bg-[#0033A0] hover:bg-[#002277] text-white rounded-lg text-sm font-bold shadow-sm transition-colors">
-                      {exam.status === 'in_progress' ? 'Continue Exam' : exam.kind === 'new' ? 'Start Exam' : 'Enter Portal'}
-                    </Link>
-                  ) : (
-                    <span className="px-4 py-2 bg-slate-100 text-slate-600 font-bold text-sm rounded-lg">{statusText}</span>
-                  )}
-                </div>
-              );
-            })
+            <ul className="divide-y divide-slate-100">
+              {upcomingExams.map((exam: DashboardExam) => {
+                const canStart = exam.status === 'available' || exam.status === 'in_progress';
+                const href = exam.kind === 'new' ? `/my-exams/${encodeURIComponent(exam.id)}/take` : '/cbt';
+                const badge = STATUS_BADGE[exam.status];
+                return (
+                  <li key={`${exam.kind}-${exam.id}`} className="flex flex-col justify-between gap-4 px-6 py-5 sm:flex-row sm:items-center">
+                    <div className="min-w-0">
+                      <p className="truncate text-base font-bold text-slate-900">{exam.title}</p>
+                      <p className="mt-0.5 text-sm font-semibold text-brand-600">{exam.subject?.name}</p>
+                      {exam.status === 'scheduled' && exam.startTime && (
+                        <p className="mt-1 text-xs font-medium text-slate-400">Starts: {new Date(exam.startTime).toLocaleString()}</p>
+                      )}
+                    </div>
+                    {exam.status === 'completed' ? (
+                      <Badge tone={badge.tone}>✓ {badge.label}</Badge>
+                    ) : canStart ? (
+                      <Link href={href} className="rounded-xl bg-brand-600 px-6 py-2.5 text-center text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700">
+                        {exam.status === 'in_progress' ? 'Continue Exam' : exam.kind === 'new' ? 'Start Exam' : 'Enter Portal'}
+                      </Link>
+                    ) : (
+                      <Badge tone={badge.tone}>{badge.label}</Badge>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </div>
+        </Card>
 
         {/* QUICK ACTIONS */}
         <div className="space-y-4">
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-[#0033A0]" /> Quick Actions
-          </h2>
-          
-          <Link href="/ai-tutor" className="block bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl p-5 text-white hover:shadow-lg transition-all hover:-translate-y-1">
-            <Bot className="w-8 h-8 mb-3" />
-            <h3 className="font-bold text-lg mb-1">AI Tutor</h3>
-            <p className="text-sm text-white/80">Get instant homework help</p>
+          <Link href="/timetable" className="group block rounded-card border border-slate-200/80 bg-white p-5 shadow-card transition-transform hover:-translate-y-0.5">
+            <Calendar className="h-7 w-7 text-brand-600" aria-hidden="true" />
+            <p className="mt-3 text-base font-bold text-slate-900">My timetable</p>
+            <p className="mt-0.5 text-sm font-medium text-slate-500">View your class schedule</p>
           </Link>
-          
-          <Link href="/timetable" className="block bg-white rounded-xl border border-slate-200 shadow-sm p-5 hover:shadow-md transition-shadow">
-            <Calendar className="w-8 h-8 text-[#0033A0] mb-3" />
-            <h3 className="font-bold text-lg text-slate-900 mb-1">Timetable</h3>
-            <p className="text-sm text-slate-500">View your class schedule</p>
+          <Link href="/study-hub" className="group block rounded-card border border-slate-200/80 bg-white p-5 shadow-card transition-transform hover:-translate-y-0.5">
+            <Gamepad2 className="h-7 w-7 text-emerald-600" aria-hidden="true" />
+            <p className="mt-3 text-base font-bold text-slate-900">Study Hub</p>
+            <p className="mt-0.5 text-sm font-medium text-slate-500">Flashcards & trivia games</p>
           </Link>
-          
-          <Link href="/study-hub" className="block bg-white rounded-xl border border-slate-200 shadow-sm p-5 hover:shadow-md transition-shadow">
-            <BookOpen className="w-8 h-8 text-emerald-600 mb-3" />
-            <h3 className="font-bold text-lg text-slate-900 mb-1">Study Hub</h3>
-            <p className="text-sm text-slate-500">Flashcards & trivia games</p>
+          <Link href="/portfolio" className="group block rounded-card border border-slate-200/80 bg-white p-5 shadow-card transition-transform hover:-translate-y-0.5">
+            <FolderOpen className="h-7 w-7 text-violet-600" aria-hidden="true" />
+            <p className="mt-3 text-base font-bold text-slate-900">My portfolio</p>
+            <p className="mt-0.5 text-sm font-medium text-slate-500">Your work, showcased</p>
           </Link>
         </div>
-
       </div>
     </div>
   );
