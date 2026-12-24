@@ -10,6 +10,10 @@ export async function proxy(request: NextRequest) {
   // code endpoint must be reachable by signed-out parents (it rate-limits per
   // IP/email and answers identically whether or not the address exists).
   if (['/forgot-password', '/reset-password', '/api/forgot-password', '/api/reset-password', '/api/parent-signin-code'].includes(path)) return NextResponse.next();
+  // Landing-page live data: aggregate counts and the read-only calendar list
+  // are public. Calendar writes are untouched — POST/DELETE below still
+  // require a session here and super admin in the route handler itself.
+  if (path === '/api/public-stats' || (path === '/api/calendar' && request.method === 'GET')) return NextResponse.next();
   const session = await auth();
   const publicRoutes = ['/', '/login', '/apply', '/api/apply', '/programs/creche', '/programs/primary', '/programs/secondary', '/terms', '/privacy', '/manifest.json', '/sw.js'];
   const isPublic = publicRoutes.some(route => path === route || path.startsWith(route + '/'));
