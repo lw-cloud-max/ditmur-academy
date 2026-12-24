@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Save, Users, Loader2, CheckCircle2, X } from 'lucide-react';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Save, Users, Loader2, CheckCircle2, Check, X } from 'lucide-react';
 import Link from 'next/link';
 import { isDateKey, isWeekdayDateKey, localDateKey } from '@/lib/attendance-calendar';
 
@@ -29,6 +29,10 @@ export default function AttendancePage() {
   const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
   const [attendanceLoad, setAttendanceLoad] = useState<{ key: string; error: string }>({ key: '', error: '' });
   const [saving, setSaving] = useState(false);
+  // One-tap Present state: per-pupil instant saves never block the bulk flow.
+  const [quickSaving, setQuickSaving] = useState<Record<string, boolean>>({});
+  const [markAllSaving, setMarkAllSaving] = useState(false);
+  const [quickError, setQuickError] = useState<{ studentId: string | null; message: string }>({ studentId: null, message: '' });
 
   // Absence reason modal state
   const [showAbsenceModal, setShowAbsenceModal] = useState(false);
@@ -214,86 +218,88 @@ export default function AttendancePage() {
     setCurrentAbsentStudent(null);
   };
 
+  // Save explicit rows through the attendance API and award behavior points,
+  // exactly as the bulk Save Register flow has always done. Shared by the
+  // bulk save, one-tap Present and Mark-all-present so behavior points and
+  // payloads stay identical however a mark was saved.
+  const saveAttendanceRows = async (rowsToSave: { studentId: string; status: string }[]) => {
+    const attendanceData = rowsToSave.map(record => ({
+      studentId: record.studentId,
+      status: record.status,
+      date: dateString,
+      classId: selectedClass,
+      absenceReason: absenceReasons[registerKey]?.[record.studentId]?.reason || null,
+      isExcused: absenceReasons[registerKey]?.[record.studentId]?.isExcused || false
+    }));
+    const res = await fetch('/api/attendance', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ attendance: attendanceData, date: dateString })
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Failed to save attendance');
+
+    // Automatically award behavior points based on attendance
+    for (const record of attendanceData) {
+      try {
+        if (record.status === 'ABSENT' && !record.isExcused) {
+          await fetch('/api/behavior/auto', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              studentId: record.studentId,
+              attendanceStatus: 'ABSENT',
+              date: record.date,
+              term: currentTermLabel,
+              reason: record.absenceReason
+            })
+          });
+        } else if (record.status === 'LATE') {
+          await fetch('/api/behavior/auto', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              studentId: record.studentId,
+              attendanceStatus: 'LATE',
+              date: record.date,
+              term: currentTermLabel
+            })
+          });
+        } else if (record.status === 'PRESENT') {
+          await fetch('/api/behavior/auto', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              studentId: record.studentId,
+              attendanceStatus: 'PRESENT',
+              date: record.date,
+              term: currentTermLabel
+            })
+          });
+        }
+      } catch (err) {
+        console.error('Failed to award behavior points:', err);
+      }
+    }
+  };
+
   const handleSaveAttendance = async () => {
     if (isSchoolClosed) {
       alert(holidayEvent ? `School is closed for ${holidayEvent.title}. Attendance was not changed.` : 'Attendance cannot be marked on weekends.');
       return;
     }
     // Save only explicit selections. Students left unmarked are not counted as present or absent.
-    const attendanceData = Object.entries(attendanceRecord[registerKey] || {}).map(([studentId, status]) => ({
-        studentId,
-        status,
-        date: dateString,
-        classId: selectedClass,
-        // Include absence reason if available
-        absenceReason: absenceReasons[registerKey]?.[studentId]?.reason || null,
-        isExcused: absenceReasons[registerKey]?.[studentId]?.isExcused || false
-    }));
-    if (!attendanceData.length) {
+    const rows = Object.entries(attendanceRecord[registerKey] || {}).map(([studentId, status]) => ({ studentId, status }));
+    if (!rows.length) {
       alert('Select at least one student status before saving. Unmarked students will remain unmarked.');
       return;
     }
     setSaving(true);
     try {
-      const res = await fetch('/api/attendance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ attendance: attendanceData, date: dateString })
-      });
-
-      const data = await res.json();
-
-      if (data.success) {
-        // Automatically award behavior points based on attendance
-        for (const record of attendanceData) {
-          try {
-            // Only award demerit for UNEXCUSED absences
-            if (record.status === 'ABSENT' && !record.isExcused) {
-              await fetch('/api/behavior/auto', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  studentId: record.studentId,
-                  attendanceStatus: 'ABSENT',
-                  date: record.date,
-                  term: currentTermLabel,
-                  reason: record.absenceReason
-                })
-              });
-            } else if (record.status === 'LATE') {
-              await fetch('/api/behavior/auto', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  studentId: record.studentId,
-                  attendanceStatus: 'LATE',
-                  date: record.date,
-                  term: currentTermLabel
-                })
-              });
-            } else if (record.status === 'PRESENT') {
-              await fetch('/api/behavior/auto', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  studentId: record.studentId,
-                  attendanceStatus: 'PRESENT',
-                  date: record.date,
-                  term: currentTermLabel
-                })
-              });
-            }
-          } catch (err) {
-            console.error('Failed to award behavior points:', err);
-          }
-        }
-
-        alert(`Attendance for ${selectedDate.toDateString()} saved successfully!`);
-        // Clear absence reasons after saving
-        setAbsenceReasons(previous => ({ ...previous, [registerKey]: {} }));
-      } else {
-        alert(data.error || 'Failed to save attendance');
-      }
+      await saveAttendanceRows(rows);
+      alert(`Attendance for ${selectedDate.toDateString()} saved successfully!`);
+      // Clear absence reasons after saving
+      setAbsenceReasons(previous => ({ ...previous, [registerKey]: {} }));
     } catch (error) {
       console.error('Error saving attendance:', error);
       alert(error instanceof Error ? error.message : 'Failed to save attendance');
@@ -302,7 +308,71 @@ export default function AttendancePage() {
     }
   };
 
+  // One tap saves PRESENT for a single pupil right away (optimistic, with
+  // rollback and an inline error if the save fails).
+  const handleQuickPresent = async (studentId: string) => {
+    if (isSchoolClosed || loadingAttendance || saving || markAllSaving || quickSaving[studentId]) return;
+    if (attendanceRecord[registerKey]?.[studentId] === 'PRESENT') return;
+    const previousStatus = attendanceRecord[registerKey]?.[studentId] || '';
+    if (absenceReasons[registerKey]?.[studentId]) {
+      setAbsenceReasons(previous => {
+        const dayReasons = { ...(previous[registerKey] || {}) };
+        delete dayReasons[studentId];
+        return { ...previous, [registerKey]: dayReasons };
+      });
+    }
+    setAttendanceRecord(prev => ({ ...prev, [registerKey]: { ...prev[registerKey], [studentId]: 'PRESENT' } }));
+    setQuickSaving(prev => ({ ...prev, [studentId]: true }));
+    setQuickError({ studentId, message: '' });
+    try {
+      await saveAttendanceRows([{ studentId, status: 'PRESENT' }]);
+    } catch (error) {
+      setAttendanceRecord(prev => {
+        const day = { ...(prev[registerKey] || {}) };
+        if (previousStatus) day[studentId] = previousStatus; else delete day[studentId];
+        return { ...prev, [registerKey]: day };
+      });
+      const student = students.find(item => item.id === studentId);
+      const name = student ? `${student.firstName} ${student.lastName}` : 'That pupil';
+      setQuickError({ studentId, message: `${name} was not saved as Present. ${error instanceof Error ? error.message : 'Please tap Present again to retry.'}` });
+    } finally {
+      setQuickSaving(prev => ({ ...prev, [studentId]: false }));
+    }
+  };
+
+  // One tap marks every still-unmarked pupil Present and saves them together.
+  // Pupils already marked Absent or Late keep their marks.
+  const handleMarkAllPresent = async () => {
+    if (isSchoolClosed || loadingAttendance || saving || markAllSaving) return;
+    const unmarked = students.filter(student => !attendanceRecord[registerKey]?.[student.id]);
+    if (!unmarked.length) return;
+    const rows = unmarked.map(student => ({ studentId: student.id, status: 'PRESENT' }));
+    setMarkAllSaving(true);
+    setQuickError({ studentId: null, message: '' });
+    setAttendanceRecord(prev => ({
+      ...prev,
+      [registerKey]: { ...prev[registerKey], ...Object.fromEntries(rows.map(row => [row.studentId, 'PRESENT'])) }
+    }));
+    try {
+      await saveAttendanceRows(rows);
+    } catch (error) {
+      setAttendanceRecord(prev => {
+        const day = { ...(prev[registerKey] || {}) };
+        for (const row of rows) delete day[row.studentId];
+        return { ...prev, [registerKey]: day };
+      });
+      setQuickError({ studentId: null, message: `Class was not marked present. ${error instanceof Error ? error.message : 'Please try again.'}` });
+    } finally {
+      setMarkAllSaving(false);
+    }
+  };
+
   const getStatus = (studentId: string) => attendanceRecord[registerKey]?.[studentId] || '';
+  const currentMarks = attendanceRecord[registerKey] || {};
+  const presentCount = Object.values(currentMarks).filter(status => status === 'PRESENT').length;
+  const absentCount = Object.values(currentMarks).filter(status => status === 'ABSENT').length;
+  const lateCount = Object.values(currentMarks).filter(status => status === 'LATE').length;
+  const unmarkedCount = students.filter(student => !currentMarks[student.id]).length;
 
   return (
     <div className="space-y-6 pb-32 max-w-6xl mx-auto">
@@ -383,7 +453,13 @@ export default function AttendancePage() {
             <p className="mt-1 text-sm">{holidayEvent ? `${holidayEvent.title}${holidayEvent.description ? `: ${holidayEvent.description}` : ''}` : 'Weekends are not counted as school days.'} Term attendance totals exclude this date.</p>
           </div>}
           {attendanceLoadError && <p role="alert" className="m-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{attendanceLoadError}</p>}
-          {!isSchoolClosed && <p className="px-5 pt-3 text-xs text-slate-500">Only selected marks are saved. Students left unmarked are not counted as present or absent.</p>}
+          {quickError.message && <p role="alert" className="m-4 mb-0 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{quickError.message}</p>}
+          {!isSchoolClosed && <p className="px-5 pt-3 text-xs text-slate-500">Tap <strong className="text-emerald-700">Present</strong> to save a pupil instantly, or use <strong>Mark all present</strong> for the whole class. Absent/Late marks are saved with Save Register. Pupils left unmarked are not counted.</p>}
+          {!isSchoolClosed && students.length > 0 && (
+            <p className="px-5 pt-2 text-xs font-bold text-slate-600" aria-live="polite">
+              <span className="text-emerald-600">Present {presentCount}</span> · <span className="text-red-600">Absent {absentCount}</span> · <span className="text-amber-600">Late {lateCount}</span> · <span className="text-slate-400">Unmarked {unmarkedCount}</span>
+            </p>
+          )}
           <div className="p-5 border-b border-slate-200 flex justify-between items-center bg-slate-50/50 rounded-t-xl">
             <div>
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -394,6 +470,15 @@ export default function AttendancePage() {
               </p>
             </div>
             
+            <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleMarkAllPresent}
+              disabled={isSchoolClosed || loadingAttendance || saving || markAllSaving || students.length === 0 || unmarkedCount === 0}
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold transition-colors ${isSchoolClosed || loadingAttendance || saving || markAllSaving || students.length === 0 || unmarkedCount === 0 ? 'bg-emerald-300 text-white cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'}`}
+            >
+              {markAllSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+              {markAllSaving ? 'Marking...' : 'Mark all present'}
+            </button>
             <button 
               onClick={handleSaveAttendance}
               disabled={saving || loadingAttendance || isSchoolClosed || students.length === 0 || Object.keys(attendanceRecord[registerKey] || {}).length === 0}
@@ -404,6 +489,7 @@ export default function AttendancePage() {
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               {saving ? 'Saving...' : 'Save Register'}
             </button>
+            </div>
           </div>
 
           <div className="flex-1 overflow-auto custom-scrollbar p-0">
@@ -439,14 +525,18 @@ export default function AttendancePage() {
                           <p className="text-xs text-slate-500">{student.id}</p>
                         </td>
                         <td className="px-6 py-4 text-center bg-emerald-50/10">
-                          <input 
-                            type="radio" 
-                            name={`att-${student.id}`} 
-                            checked={status === 'PRESENT'}
-                            onChange={() => handleMarkAttendance(student.id, 'PRESENT')}
-                            disabled={isSchoolClosed || loadingAttendance || saving}
-                            className="w-5 h-5 text-emerald-600 focus:ring-emerald-500 cursor-pointer disabled:cursor-not-allowed" 
-                          />
+                          <button
+                            type="button"
+                            onClick={() => handleQuickPresent(student.id)}
+                            disabled={isSchoolClosed || loadingAttendance || saving || markAllSaving || status === 'PRESENT' || !!quickSaving[student.id]}
+                            aria-pressed={status === 'PRESENT'}
+                            aria-label={`Mark ${student.firstName} ${student.lastName} present`}
+                            title={status === 'PRESENT' ? 'Saved as present' : 'One tap saves as Present'}
+                            className={`inline-flex h-10 min-w-28 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold shadow-sm transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${status === 'PRESENT' ? 'bg-emerald-600 text-white' : 'border-2 border-emerald-500 bg-white text-emerald-700 hover:bg-emerald-50 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60'}`}
+                          >
+                            {quickSaving[student.id] ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Check className="w-4 h-4" aria-hidden="true" />}
+                            Present
+                          </button>
                         </td>
                         <td className="px-6 py-4 text-center bg-red-50/10">
                           <input 

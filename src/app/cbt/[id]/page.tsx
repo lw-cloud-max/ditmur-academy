@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
-import { Loader2, Clock, CheckCircle2, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Loader2, Clock, CheckCircle2, AlertCircle, ArrowRight, ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 
 // Helper function to shuffle array
@@ -50,6 +50,9 @@ export default function TakeExamPage() {
   const [resultData, setResultData] = useState<any>(null);
 
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const questionTopRef = useRef<HTMLDivElement>(null);
+  const firstQuestionRender = useRef(true);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
@@ -105,6 +108,13 @@ export default function TakeExamPage() {
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [timeLeft, isFinished, loading, questions]);
+
+  // Keep the current question in view below the sticky timer header.
+  useEffect(() => {
+    if (firstQuestionRender.current) { firstQuestionRender.current = false; return; }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    questionTopRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }, [currentIndex]);
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60).toString().padStart(2, '0');
@@ -172,9 +182,13 @@ export default function TakeExamPage() {
   }
 
   const safeQuestions = questions.map(q => ({ ...q, section: q.section || 'English Studies' }));
-  const sections = Array.from(new Set(safeQuestions.map(q => q.section)));
   
   const isTimeCritical = timeLeft !== null && timeLeft <= 300;
+  const totalQuestions = safeQuestions.length;
+  const safeIndex = totalQuestions ? Math.min(currentIndex, totalQuestions - 1) : 0;
+  const currentQuestion = safeQuestions[safeIndex];
+  const answeredCount = Object.keys(answers).length;
+  const goToQuestion = (index: number) => setCurrentIndex(Math.max(0, Math.min(index, totalQuestions - 1)));
 
   return (
     <div className="bg-slate-50 min-h-screen pb-32">
@@ -198,55 +212,63 @@ export default function TakeExamPage() {
           </div>
         ) : (
           <>
-            {sections.map((section) => (
-              <div key={section as string} className="space-y-6">
-                <div className="flex items-center gap-4">
-                  <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">{section as string}</h2>
-                  <div className="flex-1 h-px bg-slate-300"></div>
+            {currentQuestion && (
+              <div ref={questionTopRef} className="scroll-mt-32 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full bg-[#0033A0]/10 px-3 py-1 text-xs font-black uppercase tracking-wider text-[#0033A0]">{currentQuestion.section}</span>
+                  <p className="text-sm font-bold text-slate-600">Question {safeIndex + 1} of {totalQuestions} · {answeredCount} answered</p>
+                </div>
+                <div className="h-2 rounded-full bg-slate-200" role="img" aria-label={`Question ${safeIndex + 1} of ${totalQuestions}`}>
+                  <div className="h-2 rounded-full bg-[#0033A0] transition-all" style={{ width: `${((safeIndex + 1) / totalQuestions) * 100}%` }} />
                 </div>
 
-                <div className="space-y-6">
-                  {safeQuestions.filter(q => q.section === section).map((q, index) => {
-                    const isAnswered = !!answers[q.id];
-                    return (
-                      <div key={q.id} className={`bg-white rounded-2xl border-2 transition-all p-6 shadow-sm ${isAnswered ? 'border-[#0033A0]/50 shadow-md' : 'border-slate-200'}`}>
-                        <div className="flex gap-4 mb-6">
-                          <div className="shrink-0 w-8 h-8 rounded-full bg-slate-100 font-black text-slate-500 flex items-center justify-center border border-slate-200 text-sm">
-                            {safeQuestions.findIndex(x => x.id === q.id) + 1}
-                          </div>
-                          <div>
-                            <p className="font-medium text-slate-900 text-lg leading-relaxed pt-0.5 whitespace-pre-wrap">{q.text}</p>
-                            {q.imageUrl && <img src={q.imageUrl} alt="Question diagram" className="max-h-48 object-contain mt-3 rounded-lg border border-slate-200" />}
-                          </div>
-                        </div>
+                <div className={`bg-white rounded-2xl border-2 transition-all p-6 shadow-sm ${answers[currentQuestion.id] ? 'border-[#0033A0]/50 shadow-md' : 'border-slate-200'}`}>
+                  <div className="flex gap-4 mb-6">
+                    <div className="shrink-0 w-8 h-8 rounded-full bg-slate-100 font-black text-slate-500 flex items-center justify-center border border-slate-200 text-sm">
+                      {safeIndex + 1}
+                    </div>
+                    <div>
+                      <p className="font-medium text-slate-900 text-lg leading-relaxed pt-0.5 whitespace-pre-wrap">{currentQuestion.text}</p>
+                      {currentQuestion.imageUrl && <img src={currentQuestion.imageUrl} alt="Question diagram" className="max-h-48 object-contain mt-3 rounded-lg border border-slate-200" />}
+                    </div>
+                  </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-0 sm:pl-12">
-                          {['A', 'B', 'C', 'D'].map((letter) => {
-                            const optionText = q[`option${letter}`];
-                            const isSelected = answers[q.id] === letter;
-                            return (
-                              <button key={letter} onClick={() => handleSelectOption(q.id, letter)} className={`text-left p-4 rounded-xl border-2 transition-all flex items-start gap-3 ${isSelected ? 'bg-[#0033A0]/10 border-[#0033A0] text-[#0033A0]' : 'bg-white border-slate-200 text-slate-600 hover:border-[#0033A0]/50 hover:bg-slate-50'}`}>
-                                <div className={`w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center mt-0.5 ${isSelected ? 'border-[#0033A0]' : 'border-slate-300'}`}>
-                                  {isSelected && <div className="w-2.5 h-2.5 bg-[#0033A0] rounded-full"></div>}
-                                </div>
-                                <span className="font-medium text-[15px]">{optionText}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-0 sm:pl-12">
+                    {['A', 'B', 'C', 'D'].map((letter) => {
+                      const optionText = currentQuestion[`option${letter}`];
+                      const isSelected = answers[currentQuestion.id] === letter;
+                      return (
+                        <button key={letter} onClick={() => handleSelectOption(currentQuestion.id, letter)} className={`text-left p-4 rounded-xl border-2 transition-all flex items-start gap-3 ${isSelected ? 'bg-[#0033A0]/10 border-[#0033A0] text-[#0033A0]' : 'bg-white border-slate-200 text-slate-600 hover:border-[#0033A0]/50 hover:bg-slate-50'}`}>
+                          <div className={`w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center mt-0.5 ${isSelected ? 'border-[#0033A0]' : 'border-slate-300'}`}>
+                            {isSelected && <div className="w-2.5 h-2.5 bg-[#0033A0] rounded-full"></div>}
+                          </div>
+                          <span className="font-medium text-[15px]">{optionText}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <button type="button" onClick={() => goToQuestion(safeIndex - 1)} disabled={safeIndex === 0 || submitting}
+                    aria-label="Previous question"
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-5 py-3 font-bold text-slate-700 shadow-sm transition-colors hover:border-[#0033A0]/50 disabled:cursor-not-allowed disabled:opacity-40">
+                    <ChevronLeft className="w-5 h-5" aria-hidden="true" /> Previous
+                  </button>
+                  {safeIndex === totalQuestions - 1 ? (
+                    <button onClick={() => handleSubmitExam(false)} disabled={submitting || Object.keys(answers).length === 0} className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-black text-lg px-10 py-4 rounded-2xl transition-all shadow-lg hover:shadow-xl flex items-center gap-3 disabled:cursor-not-allowed">
+                      {submitting ? <Loader2 className="w-6 h-6 animate-spin" /> : <CheckCircle2 className="w-6 h-6" />}
+                      {submitting ? 'Submitting...' : 'Submit Examination'}
+                    </button>
+                  ) : <span aria-hidden="true" />}
+                  <button type="button" onClick={() => goToQuestion(safeIndex + 1)} disabled={safeIndex >= totalQuestions - 1 || submitting}
+                    aria-label="Next question"
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#0A192F] px-5 py-3 font-bold text-white shadow-sm transition-colors hover:bg-[#0033A0] disabled:cursor-not-allowed disabled:opacity-40">
+                    Next <ChevronRight className="w-5 h-5" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
-            ))}
-
-            <div className="pt-8 border-t-2 border-slate-200 flex justify-end">
-              <button onClick={() => handleSubmitExam(false)} disabled={submitting || Object.keys(answers).length === 0} className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-black text-lg px-12 py-5 rounded-2xl transition-all shadow-lg hover:shadow-xl flex items-center gap-3 disabled:cursor-not-allowed">
-                {submitting ? <Loader2 className="w-6 h-6 animate-spin" /> : <CheckCircle2 className="w-6 h-6" />}
-                {submitting ? 'Submitting...' : 'Submit Examination'}
-              </button>
-            </div>
+            )}
           </>
         )}
       </div>

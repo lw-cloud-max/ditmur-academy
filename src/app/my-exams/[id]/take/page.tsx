@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Clock, Loader2, Send } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Loader2, Send } from 'lucide-react';
 
 type Question = {
   id: string; text: string; questionNumber: number; marks: number; imageUrl?: string | null;
@@ -26,6 +26,9 @@ export default function TakeExam() {
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ score?: number; totalMarks?: number; isPassed?: boolean } | null>(null);
   const submittingRef = useRef(false);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const questionRef = useRef<HTMLElement>(null);
+  const firstQuestionRender = useRef(true);
   const answersRef = useRef(answers);
   answersRef.current = answers;
 
@@ -64,6 +67,13 @@ export default function TakeExam() {
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, [sitting, result]);
+
+  // Keep the current question in view below the sticky timer header.
+  useEffect(() => {
+    if (firstQuestionRender.current) { firstQuestionRender.current = false; return; }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    questionRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }, [currentIndex]);
 
   const submit = async (automatic = false) => {
     if (!sitting || submittingRef.current || result) return;
@@ -120,31 +130,63 @@ export default function TakeExam() {
     <Link href="/my-exams" className="inline-block rounded-lg bg-blue-800 px-5 py-3 text-white font-bold">Back to My Exams</Link>
   </div>;
 
+  const totalQuestions = sitting.questions.length;
+  const safeIndex = totalQuestions ? Math.min(currentIndex, totalQuestions - 1) : 0;
+  const currentQuestion = sitting.questions[safeIndex];
+  const answeredCount = Object.keys(answers).length;
+  const goToQuestion = (index: number) => setCurrentIndex(Math.max(0, Math.min(index, totalQuestions - 1)));
+
   return <div className="max-w-3xl mx-auto pb-32 space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-xl p-4 border shadow-sm">
+    <div className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3 bg-white/95 backdrop-blur rounded-xl p-4 border shadow-sm">
       <div><Link href="/my-exams" className="inline-flex items-center gap-1 text-sm text-blue-700 mb-2"><ArrowLeft size={16} /> My Exams</Link>
         <h1 className="text-xl font-bold">{sitting.exam.title}</h1>
-        <p className="text-sm text-slate-500">{Object.keys(answers).length}/{sitting.questions.length} answered</p></div>
-      <span className={`flex items-center gap-2 rounded-lg px-4 py-2 font-bold ${secondsLeft === 0 ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-800'}`}>
+        <p className="text-sm text-slate-500">Question {safeIndex + 1} of {totalQuestions} · {answeredCount}/{totalQuestions} answered</p></div>
+      <span className={`flex items-center gap-2 rounded-lg px-4 py-2 font-bold tabular-nums ${secondsLeft === 0 ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-800'}`}>
         <Clock size={18} /> {secondsLeft === null ? '…' : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`}
       </span>
     </div>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
-    {sitting.questions.map((q, index) => <section key={q.id} className="bg-white rounded-xl border p-4 sm:p-6 shadow-sm">
-      <h2 className="font-semibold mb-4">{index + 1}. {q.text} <span className="text-slate-500 text-sm">({q.marks} marks)</span></h2>
-      {q.imageUrl && <img src={q.imageUrl} alt={`Question ${index + 1}`} className="max-h-64 max-w-full object-contain mb-4" />}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {(['A','B','C','D'] as const).map(letter => <button key={letter} type="button" disabled={submitting || secondsLeft === 0}
-          aria-pressed={answers[q.id] === letter}
-          onClick={() => choose(q.id, letter)}
-          className={`text-left p-3 rounded-lg border-2 min-h-12 ${answers[q.id] === letter ? 'border-blue-700 bg-blue-50 text-blue-900' : 'border-slate-200 hover:border-blue-300'}`}>
-          <span className="font-bold mr-2">{letter}.</span>{q[`option${letter}`]}
-        </button>)}
+    {currentQuestion ? <>
+      <div className="flex items-center gap-3 px-1">
+        <div className="h-2 flex-1 rounded-full bg-slate-200" role="img" aria-label={`Question ${safeIndex + 1} of ${totalQuestions}`}>
+          <div className="h-2 rounded-full bg-blue-700 transition-all" style={{ width: `${((safeIndex + 1) / totalQuestions) * 100}%` }} />
+        </div>
+        <span className="text-xs font-bold text-slate-500">{safeIndex + 1}/{totalQuestions}</span>
       </div>
-    </section>)}
-    <button type="button" onClick={() => submit()} disabled={submitting}
-      className="w-full py-4 rounded-xl bg-blue-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60">
-      {submitting ? <Loader2 className="animate-spin" /> : <Send size={20} />} Submit exam
-    </button>
+      <section ref={questionRef} className="bg-white rounded-xl border p-4 sm:p-6 shadow-sm scroll-mt-40">
+        <h2 className="font-semibold mb-4">{safeIndex + 1}. {currentQuestion.text} <span className="text-slate-500 text-sm">({currentQuestion.marks} marks)</span></h2>
+        {currentQuestion.imageUrl && <img src={currentQuestion.imageUrl} alt={`Question ${safeIndex + 1}`} className="max-h-64 max-w-full object-contain mb-4" />}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {(['A','B','C','D'] as const).map(letter => <button key={letter} type="button" disabled={submitting || secondsLeft === 0}
+            aria-pressed={answers[currentQuestion.id] === letter}
+            onClick={() => choose(currentQuestion.id, letter)}
+            className={`text-left p-3 rounded-lg border-2 min-h-12 ${answers[currentQuestion.id] === letter ? 'border-blue-700 bg-blue-50 text-blue-900' : 'border-slate-200 hover:border-blue-300'}`}>
+            <span className="font-bold mr-2">{letter}.</span>{currentQuestion[`option${letter}`]}
+          </button>)}
+        </div>
+      </section>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={() => goToQuestion(safeIndex - 1)} disabled={safeIndex === 0 || submitting}
+          aria-label="Previous question"
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-5 py-3 font-bold text-slate-700 shadow-sm transition-colors hover:border-blue-300 disabled:cursor-not-allowed disabled:opacity-40">
+          <ChevronLeft size={20} aria-hidden="true" /> Previous
+        </button>
+        <button type="button" onClick={() => goToQuestion(safeIndex + 1)} disabled={safeIndex >= totalQuestions - 1 || submitting}
+          aria-label="Next question"
+          className="inline-flex items-center gap-1 rounded-xl bg-blue-800 px-5 py-3 font-bold text-white shadow-sm transition-colors hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-40">
+          Next <ChevronRight size={20} aria-hidden="true" />
+        </button>
+      </div>
+      {safeIndex === totalQuestions - 1 && (
+        <button type="button" onClick={() => submit()} disabled={submitting}
+          className="w-full py-4 rounded-xl bg-blue-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60">
+          {submitting ? <Loader2 className="animate-spin" /> : <Send size={20} />} Submit exam
+        </button>
+      )}
+    </> : (
+      <section className="bg-white rounded-xl border p-6 shadow-sm">
+        <p className="font-semibold text-slate-700">No questions in this exam yet.</p>
+      </section>
+    )}
   </div>;
 }
