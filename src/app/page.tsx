@@ -91,6 +91,7 @@ export default function LandingPage() {
   const [carouselHovered, setCarouselHovered] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [publicStats, setPublicStats] = useState<PublicStats>(null);
+  const [statsFailed, setStatsFailed] = useState(false);
   const [events, setEvents] = useState<LandingEvent[]>([]);
   const [statsInView, setStatsInView] = useState(false);
   const [displayStats, setDisplayStats] = useState({ students: 0, staff: 0, classes: 0 });
@@ -122,8 +123,11 @@ export default function LandingPage() {
     const controller = new AbortController();
     fetch('/api/public-stats', { signal: controller.signal, cache: 'no-store' })
       .then(res => res.ok ? res.json() : null)
-      .then(result => { if (result?.success) setPublicStats(result.data); })
-      .catch(() => undefined);
+      .then(result => {
+        if (result?.success) { setPublicStats(result.data); setStatsFailed(false); }
+        else setStatsFailed(true);
+      })
+      .catch(() => setStatsFailed(true));
     fetch('/api/calendar', { signal: controller.signal, cache: 'no-store' })
       .then(res => res.ok ? res.json() : null)
       .then(result => { if (result?.success && Array.isArray(result.data)) setEvents(result.data); })
@@ -166,6 +170,19 @@ export default function LandingPage() {
   startOfToday.setHours(0, 0, 0, 0);
   const upcomingEvents = events.filter(event => new Date(event.date) >= startOfToday).slice(0, 3);
   const yearsServing = Math.max(new Date().getFullYear() - 2014, 1);
+  const statItems = publicStats ? [
+    { value: displayStats.students.toLocaleString(), label: 'Active pupils' },
+    { value: displayStats.staff.toLocaleString(), label: 'Dedicated teachers & staff' },
+    { value: displayStats.classes.toLocaleString(), label: 'Classes across sections' }
+  ] : statsFailed ? [
+    { value: 'Our pupils', label: 'Active enrolments' },
+    { value: 'Our teachers', label: 'Dedicated & qualified' },
+    { value: 'Our classes', label: 'Across all sections' }
+  ] : [
+    { value: '—', label: 'Active pupils' },
+    { value: '—', label: 'Dedicated teachers & staff' },
+    { value: '—', label: 'Classes across sections' }
+  ];
   return (
     <div className="min-h-screen bg-white font-sans selection:bg-[#0033A0] selection:text-white">
       <style>{`
@@ -355,14 +372,9 @@ export default function LandingPage() {
         <div aria-hidden="true" className="absolute -left-20 -top-24 h-64 w-64 rounded-full bg-[#FFD700] opacity-10 blur-3xl" />
         <div aria-hidden="true" className="absolute -right-16 -bottom-28 h-64 w-64 rounded-full bg-[#FFD700] opacity-10 blur-3xl" />
         <div className="relative z-10 mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-10 text-center lg:grid-cols-4">
-          {[
-            { value: publicStats ? displayStats.students.toLocaleString() : '—', label: 'Active pupils' },
-            { value: publicStats ? displayStats.staff.toLocaleString() : '—', label: 'Dedicated teachers & staff' },
-            { value: publicStats ? displayStats.classes.toLocaleString() : '—', label: 'Classes across sections' },
-            { value: `${yearsServing}+`, label: 'Years serving families' }
-          ].map(stat => (
+          {statItems.concat({ value: `${yearsServing}+`, label: 'Years serving families' }).map(stat => (
             <div key={stat.label}>
-              <p className="text-4xl font-black tracking-tight text-white lg:text-5xl">{stat.value}</p>
+              <p className={`font-black tracking-tight text-white ${publicStats || !statsFailed ? 'text-4xl lg:text-5xl' : 'text-2xl lg:text-3xl'}`}>{stat.value}</p>
               <span aria-hidden="true" className="mx-auto mt-3 block h-1 w-10 rounded-full bg-[#FFD700]" />
               <p className="mt-3 text-sm font-semibold text-blue-200">{stat.label}</p>
             </div>

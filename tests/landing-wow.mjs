@@ -74,3 +74,34 @@ test('landing adds the wow layer: sticky nav, live stats/events, steps, gallery,
   assert.match(page, /prefers-reduced-motion/);
   assert.match(page, /requestAnimationFrame/);
 });
+
+test('proxy lets the landing read public-stats and calendar GETs, nothing more', async () => {
+  const nextServer = {
+    NextResponse: {
+      next: () => ({ kind: 'next' }),
+      json: (body, init) => ({ kind: 'json', body, status: init?.status }),
+      redirect: url => ({ kind: 'redirect', url: String(url) })
+    }
+  };
+  const proxy = load('src/proxy.ts', {
+    'next/server': nextServer,
+    '@/auth': { auth: async () => null },
+    '@/lib/prisma': { prisma: {} }
+  });
+  const request = (pathname, method = 'GET') => ({ nextUrl: { pathname }, method, url: `https://ditmur.test${pathname}` });
+  assert.equal((await proxy.proxy(request('/api/public-stats'))).kind, 'next');
+  assert.equal((await proxy.proxy(request('/api/calendar'))).kind, 'next');
+  const post = await proxy.proxy(request('/api/calendar', 'POST'));
+  assert.deepEqual([post.kind, post.status], ['json', 401]);
+  const del = await proxy.proxy(request('/api/calendar', 'DELETE'));
+  assert.deepEqual([del.kind, del.status], ['json', 401]);
+  const other = await proxy.proxy(request('/api/dashboard'));
+  assert.deepEqual([other.kind, other.status], ['json', 401]);
+  assert.equal((await proxy.proxy(request('/'))).kind, 'next');
+});
+
+test('stats band degrades to words instead of dashes when the API is down', () => {
+  const page = fs.readFileSync('src/app/page.tsx', 'utf8');
+  assert.ok(page.includes('statsFailed'), 'graceful fallback missing');
+  assert.ok(page.includes("'Our pupils'"), 'fallback copy missing');
+});
