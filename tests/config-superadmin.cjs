@@ -42,15 +42,56 @@ test('teacher AND accountant-teacher cannot create classes, events, promote stud
   }
 });
 
-test('super admin can assign active dual-role teacher to a class', async () => {
-  const prisma = {
-    staff: { findUnique: async () => ({ role: 'ACCOUNTANT_TEACHER', status: 'ACTIVE' }) },
-    class: { update: async ({data}) => ({ id:'C1', teacherId:data.teacherId }) }
+test('super admin can assign an active dual-role teacher using the legacy single-teacher payload', async () => {
+  let assignedIds = [];
+  let leadTeacherId = null;
+  const tx = {
+    classTeacher: {
+      findMany: async () => [],
+      deleteMany: async () => ({ count: 0 }),
+      createMany: async ({ data }) => { assignedIds = data.map(item => item.staffId); return { count: data.length }; }
+    },
+    staff: { findMany: async () => [{ id: 'STF-A' }] },
+    class: {
+      update: async ({ data }) => { leadTeacherId = data.teacherId; return { id: 'C1' }; },
+      findUnique: async () => ({ id: 'C1', teacherId: leadTeacherId,
+        teacherAssignments: [{ staffId: 'STF-A', staff: { id: 'STF-A', firstName: 'Ada', lastName: 'Accountant', role: 'ACCOUNTANT_TEACHER', status: 'ACTIVE' } }] })
+    }
   };
+  const prisma = { class: { findUnique: async () => ({ id: 'C1' }) }, $transaction: async callback => callback(tx) };
   const out = await route('src/app/api/classes/assign-teacher/route.ts', admin, prisma)
     .PATCH(req('/api/classes/assign-teacher','PATCH',{classId:'C1',teacherId:'STF-A'}));
   assert.equal(out.status, 200);
-  assert.equal((await out.json()).data.teacherId, 'STF-A');
+  const body = await out.json();
+  assert.equal(body.data.teacherId, 'STF-A');
+  assert.deepEqual(body.data.teacherIds, ['STF-A']);
+  assert.deepEqual(assignedIds, ['STF-A']);
+});
+
+test('super admin can give multiple active teachers equal assignment to one class', async () => {
+  let assignedIds = ['STF-T'];
+  let leadTeacherId = 'STF-T';
+  const tx = {
+    classTeacher: {
+      findMany: async () => [{ staffId: 'STF-T' }],
+      deleteMany: async () => ({ count: assignedIds.length }),
+      createMany: async ({ data }) => { assignedIds = data.map(item => item.staffId); return { count: data.length }; }
+    },
+    staff: { findMany: async () => [{ id: 'STF-T' }, { id: 'STF-A' }] },
+    class: {
+      update: async ({ data }) => { leadTeacherId = data.teacherId; return { id: 'C1' }; },
+      findUnique: async () => ({ id: 'C1', teacherId: leadTeacherId,
+        teacherAssignments: assignedIds.map(staffId => ({ staffId, staff: { id: staffId, firstName: staffId, lastName: 'Teacher', role: 'TEACHER', status: 'ACTIVE' } })) })
+    }
+  };
+  const prisma = { class: { findUnique: async () => ({ id: 'C1' }) }, $transaction: async callback => callback(tx) };
+  const out = await route('src/app/api/classes/assign-teacher/route.ts', admin, prisma)
+    .PATCH(req('/api/classes/assign-teacher','PATCH',{classId:'C1',teacherIds:['STF-T','STF-A']}));
+  assert.equal(out.status, 200);
+  const body = await out.json();
+  assert.deepEqual(body.data.teacherIds, ['STF-T','STF-A']);
+  assert.deepEqual(assignedIds, ['STF-T','STF-A']);
+  assert.equal(leadTeacherId, 'STF-T');
 });
 
 test('teachers can still read the calendar and classes', async () => {

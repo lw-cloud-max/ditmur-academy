@@ -13,6 +13,7 @@ function loadRoute(session, prisma) {
     if (key === '@/auth') return { auth: async () => session };
     if (key === '@/lib/prisma') return { prisma };
     if (key === '@/lib/permissions') return { isSuperAdmin: value => value?.user?.id === 'admin-1' && value?.user?.role === 'ADMIN' };
+    if (key === '@/lib/class-teacher-access') return { hasClassTeacherAssignment: async (classId, staffId) => !!(await prisma.classTeacher?.findUnique({ where: { classId_staffId: { classId, staffId } } })) };
     throw new Error(`Unexpected import: ${key}`);
   }, mod, mod.exports);
   return mod.exports;
@@ -31,7 +32,7 @@ test('assigned class teacher can correct basic student details including gender'
       findUnique: async () => profile,
       updateMany: async args => { update = args.data; updateWhere = args.where; return { count: 1 }; }
     },
-    class: { findUnique: async () => ({ teacherId: 'teacher-1' }) }
+    classTeacher: { findUnique: async ({ where }) => where.classId_staffId.staffId === 'teacher-1' ? { classId: 'C1' } : null }
   };
   const route = loadRoute({ user: { id: 'teacher-1', role: 'STAFF', staffRole: 'TEACHER' } }, prisma);
   const response = await route.PATCH(request(edit));
@@ -47,7 +48,7 @@ test('teacher cannot edit a student outside their assigned class', async () => {
   let writes = 0;
   const prisma = {
     student: { findUnique: async () => profile, updateMany: async () => { writes++; return { count: 1 }; } },
-    class: { findUnique: async () => ({ teacherId: 'teacher-2' }) }
+    classTeacher: { findUnique: async ({ where }) => where.classId_staffId.staffId === 'teacher-2' ? { classId: 'C1' } : null }
   };
   const route = loadRoute({ user: { id: 'teacher-1', role: 'STAFF', staffRole: 'TEACHER' } }, prisma);
   const response = await route.PATCH(request(edit));

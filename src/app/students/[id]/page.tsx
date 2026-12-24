@@ -18,7 +18,7 @@ export default function StudentProfilePage() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const isSuperAdmin = session?.user?.role === 'ADMIN' && session.user.id === 'admin-1';
   const isClassTeacher = session?.user?.role === 'STAFF' && ['TEACHER', 'ACCOUNTANT_TEACHER'].includes(session.user.staffRole || '');
-  const canUploadImage = !!student && (isSuperAdmin || (isClassTeacher && student.class?.teacherId === session?.user?.id));
+  const canUploadImage = !!student && (isSuperAdmin || (isClassTeacher && student.class?.teacherAssignments?.some((assignment: { staffId: string }) => assignment.staffId === session?.user?.id)));
   const profileImageSrc = student?.imageUrl || null;
 
   const fetchStudent = async () => {

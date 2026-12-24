@@ -28,7 +28,7 @@ export async function GET(req: Request) {
     if (session.user.role === 'PARENT') where = { id: session.user.id };
     else if (!isSuperAdmin(session)) {
       where = { students: { some: {
-        status: 'ACTIVE', class: { is: { teacherId: session.user.id } }
+        status: 'ACTIVE', class: { is: { teacherAssignments: { some: { staffId: session.user.id } } } }
       } } };
     }
     if (search) {
@@ -41,7 +41,7 @@ export async function GET(req: Request) {
       ] };
       where = Object.keys(where).length ? { AND: [where, searchWhere] } : searchWhere;
     }
-    const studentFilter = isClassTeacher(session) ? { status: 'ACTIVE' as const, class: { is: { teacherId: session.user.id } } } : undefined;
+    const studentFilter = isClassTeacher(session) ? { status: 'ACTIVE' as const, class: { is: { teacherAssignments: { some: { staffId: session.user.id } } } } } : undefined;
     const parents = await prisma.parent.findMany({
       where,
       select: { id: true, fullName: true, email: true, phone: true, createdAt: true,
@@ -86,7 +86,7 @@ export async function PATCH(req: Request) {
     }
 
     const scope: Prisma.ParentWhereInput = isSuperAdmin(session) ? { id } : {
-      id, students: { some: { status: 'ACTIVE', class: { is: { teacherId: session.user.id } } } }
+      id, students: { some: { status: 'ACTIVE', class: { is: { teacherAssignments: { some: { staffId: session.user.id } } } } } }
     };
     const existing = await prisma.parent.findFirst({ where: scope, select: { id: true, email: true } });
     if (!existing) return NextResponse.json({ success: false, error: 'Parent not found in your assigned class' }, { status: 404, headers: noStore });
@@ -98,7 +98,7 @@ export async function PATCH(req: Request) {
 
     const parent = await prisma.parent.update({ where: { id }, data: { fullName, email, phone },
       select: { id: true, fullName: true, email: true, phone: true,
-        students: { where: isClassTeacher(session) ? { status: 'ACTIVE', class: { is: { teacherId: session.user.id } } } : undefined,
+        students: { where: isClassTeacher(session) ? { status: 'ACTIVE', class: { is: { teacherAssignments: { some: { staffId: session.user.id } } } } } : undefined,
           select: { id: true, firstName: true, lastName: true, class: { select: { name: true } } } }
       } });
     return NextResponse.json({ success: true, data: parent }, { headers: noStore });

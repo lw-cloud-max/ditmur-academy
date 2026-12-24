@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import { isSuperAdmin } from '@/lib/permissions';
+import { hasClassTeacherAssignment } from '@/lib/class-teacher-access';
 
 export const dynamic = 'force-dynamic';
 const noStore = { 'Cache-Control': 'private, no-store, max-age=0' };
@@ -11,9 +12,12 @@ const isTeachingStaff = (session: SessionActor) =>
   session?.user?.role === 'STAFF' && ['TEACHER', 'ACCOUNTANT_TEACHER'].includes(session.user.staffRole || '');
 
 async function canManageClass(session: SessionActor, classId: string) {
-  const schoolClass = await prisma.class.findUnique({ where: { id: classId }, select: { id: true, name: true, teacherId: true } });
+  const schoolClass = await prisma.class.findUnique({ where: { id: classId }, select: { id: true, name: true } });
   if (!schoolClass) return { schoolClass: null, allowed: false };
-  return { schoolClass, allowed: isSuperAdmin(session) || (isTeachingStaff(session) && schoolClass.teacherId === session?.user?.id) };
+  const assignedTeacher = isTeachingStaff(session) && session?.user?.id
+    ? await hasClassTeacherAssignment(schoolClass.id, session.user.id)
+    : false;
+  return { schoolClass, allowed: isSuperAdmin(session) || assignedTeacher };
 }
 
 export async function GET(req: Request) {

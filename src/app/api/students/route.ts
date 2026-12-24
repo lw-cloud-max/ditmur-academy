@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 import { isSuperAdmin } from '@/lib/permissions';
+import { hasClassTeacherAssignment } from '@/lib/class-teacher-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
     if (!session?.user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     const role = session.user.role;
     const whereClause: any = { status: 'ACTIVE' };
-    const studentClassSelect = { id: true, name: true, ...(role === 'STAFF' ? { teacherId: true } : {}) };
+    const studentClassSelect = { id: true, name: true, ...(role === 'STAFF' ? { teacherAssignments: { select: { staffId: true } } } : {}) };
     if (role === 'PARENT') whereClause.parentId = session.user.id;
     else if (role === 'STUDENT') whereClause.id = session.user.id;
     else if (!['ADMIN', 'STAFF', 'ACCOUNTANT'].includes(role)) {
@@ -87,9 +88,9 @@ export async function PATCH(req: Request) {
       if (!superAdmin) {
         const isTeacher = session.user.role === 'STAFF' && ['TEACHER', 'ACCOUNTANT_TEACHER'].includes(session.user.staffRole || '');
         const assignedClass = isTeacher && student.classId
-          ? await prisma.class.findUnique({ where: { id: student.classId }, select: { teacherId: true } })
-          : null;
-        if (!isTeacher || !student.classId || assignedClass?.teacherId !== session.user.id) {
+          ? await hasClassTeacherAssignment(student.classId, session.user.id)
+          : false;
+        if (!isTeacher || !student.classId || !assignedClass) {
           return NextResponse.json({ success: false, error: 'Only the assigned class teacher may edit basic details for this student' }, { status: 403 });
         }
       }
@@ -182,8 +183,8 @@ export async function PATCH(req: Request) {
       if (!superAdmin) {
         const teacherRole = session.user.role === 'STAFF' && ['TEACHER', 'ACCOUNTANT_TEACHER'].includes(session.user.staffRole || '');
         if (!teacherRole || !student.classId) return NextResponse.json({ success: false, error: 'A class teacher can link guardians only for an active student in their assigned class' }, { status: 403 });
-        const assignedClass = await prisma.class.findUnique({ where: { id: student.classId }, select: { teacherId: true } });
-        if (assignedClass?.teacherId !== session.user.id) return NextResponse.json({ success: false, error: 'Only the assigned class teacher or super admin can link this student' }, { status: 403 });
+        const assignedClass = await hasClassTeacherAssignment(student.classId, session.user.id);
+        if (!assignedClass) return NextResponse.json({ success: false, error: 'Only an assigned class teacher or super admin can link this student' }, { status: 403 });
       }
       const parent = await prisma.parent.findUnique({ where: { id: parentId }, select: { id: true } });
       if (!parent) return NextResponse.json({ success: false, error: 'Existing Parent account not found. Do not create a duplicate here.' }, { status: 404 });

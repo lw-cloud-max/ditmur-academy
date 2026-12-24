@@ -5,7 +5,7 @@ import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { ArrowLeft, BookOpen, CheckCircle2, Loader2, Save, Search, Users } from 'lucide-react';
 
-type SchoolClass = { id: string; name: string; level: string; teacherId?: string | null };
+type SchoolClass = { id: string; name: string; level: string; teacherIds?: string[] };
 type Subject = { id: string; name: string };
 type StudentOffering = { id: string; firstName: string; lastName: string; subjectIds: string[]; suggestedSubjectIds: string[] };
 
@@ -35,7 +35,7 @@ export default function SubjectOfferingsPage() {
     if (sessionStatus !== 'authenticated' || !(isSuperAdmin || isClassTeacher)) return;
     let active = true;
     Promise.all([
-      fetch('/api/classes', { cache: 'no-store' }).then(response => response.json()),
+      fetch('/api/classes?includeTeacher=1', { cache: 'no-store' }).then(response => response.json()),
       fetch('/api/subjects', { cache: 'no-store' }).then(response => response.json()),
       fetch('/api/terms', { cache: 'no-store' }).then(response => response.json())
     ]).then(([classResult, subjectResult, termResult]) => {
@@ -43,7 +43,7 @@ export default function SubjectOfferingsPage() {
       if (!classResult.success) throw new Error(classResult.error || 'Could not load classes');
       if (!subjectResult.success) throw new Error(subjectResult.error || 'Could not load subjects');
       if (!termResult.success) throw new Error(termResult.error || 'Could not load terms');
-      const permittedClasses = isSuperAdmin ? classResult.data : classResult.data.filter((item: SchoolClass) => item.teacherId === session?.user?.id);
+      const permittedClasses = isSuperAdmin ? classResult.data : classResult.data.filter((item: SchoolClass) => item.teacherIds?.includes(session?.user?.id || ''));
       setClasses(permittedClasses);
       setSubjects(subjectResult.data);
       const termOptions = Array.from(new Set(['Term 1 - 2024', ...termResult.data.map((item: { name: string; session: string }) => `${item.name} ${item.session}`)]));

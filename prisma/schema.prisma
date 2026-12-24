@@ -97,8 +97,11 @@ model Staff {
   phone       String
   role        String   @default("TEACHER") 
   status      String   @default("ACTIVE")  
-  classes     Class[]  
-  timetableEntries TimetableEntry[] 
+  // Legacy lead-teacher relation retained for compatibility with older clients.
+  // Authorization and all class-teacher operations use classAssignments.
+  classes     Class[]
+  classAssignments ClassTeacher[]
+  timetableEntries TimetableEntry[]
   lessonPlans LessonPlan[] 
   conversations Conversation[]
   videoMeetings VideoMeeting[]
@@ -113,8 +116,10 @@ model Class {
   id        String    @id @default(cuid())
   name      String    @unique 
   level     String    
+  // Legacy lead-teacher ID retained as a compatibility mirror. Use teacherAssignments for all permissions.
   teacherId String?
   teacher   Staff?    @relation(fields: [teacherId], references: [id])
+  teacherAssignments ClassTeacher[]
   students  Student[]
   timetableEntries TimetableEntry[]
   internalExams    InternalExam[]
@@ -126,6 +131,18 @@ model Class {
   reportReleases ReportRelease[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+}
+
+// One class can have multiple equally privileged class teachers.
+model ClassTeacher {
+  classId   String
+  staffId   String
+  assignedAt DateTime @default(now())
+  class     Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  staff     Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@id([classId, staffId])
+  @@index([staffId])
 }
 
 model Subject {

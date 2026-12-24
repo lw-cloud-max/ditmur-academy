@@ -21,23 +21,26 @@ const isSuperAdmin = s => s?.user?.role === 'ADMIN' && s.user.id === 'admin-1';
 function manageFixture({ actor=session('STAFF','teacher-1','TEACHER'), classTeacher='teacher-1', student={id:'STU-1',status:'ACTIVE',classId:'CLASS-1',parentId:'P-OLD'}, history=[0,0,0,0,0,0,0,0]}={}) {
   const calls=[];
   const prisma={student:{findUnique:async()=>student,update:async q=>{calls.push(['update',q]);return q.data},updateMany:async q=>{calls.push(['updateMany',q]);return {count:1}}},
+    classTeacher:{findUnique:async ({where})=>where.classId_staffId.staffId===classTeacher?{classId:'CLASS-1'}:null},
     class:{findUnique:async ({where})=>where.id==='CLASS-2'?{id:'CLASS-2',name:'Primary 4'}:{id:student.classId,name:'Primary 3',teacherId:classTeacher}},
     parent:{findUnique:async ({where})=>where.id==='P-NEW'?{id:'P-NEW'}:null},
     grade:{count:async()=>history[0]},skillRating:{count:async()=>history[1]},attendance:{count:async()=>history[2]},
     internalResult:{count:async()=>history[3]},cBTResult:{count:async()=>history[4]},internalExamAttempt:{count:async()=>history[5]},
     behaviorRecord:{count:async()=>history[6]},invoice:{count:async()=>history[7]}};
   const route=loadRoute('src/app/api/students/route.ts',{
-    'next/server':next,'@/auth':{auth:async()=>actor},'@/lib/prisma':{prisma},'@/lib/permissions':{isSuperAdmin}
+    'next/server':next,'@/auth':{auth:async()=>actor},'@/lib/prisma':{prisma},'@/lib/permissions':{isSuperAdmin},
+    '@/lib/class-teacher-access':{hasClassTeacherAssignment:async (classId,staffId)=>!!(await prisma.classTeacher.findUnique({where:{classId_staffId:{classId,staffId}}}))}
   });
   return {route,calls};
 }
 function optionsFixture({actor=session('STAFF','teacher-1','TEACHER'),classTeacher='teacher-1'}={}){
   let parentQuery;
   const prisma={student:{findUnique:async()=>({id:'STU-1',status:'ACTIVE',classId:'CLASS-1'})},
-    class:{findUnique:async()=>({teacherId:classTeacher})},
+    classTeacher:{findUnique:async ({where})=>where.classId_staffId.staffId===classTeacher?{classId:'CLASS-1'}:null},
     parent:{findMany:async q=>{parentQuery=q;return [{id:'P-1',fullName:'Guardian',email:'g@example.test',phone:'08012345678',students:[]}]}}};
   const route=loadRoute('src/app/api/students/parent-options/route.ts',{
-    'next/server':next,'@/auth':{auth:async()=>actor},'@/lib/prisma':{prisma},'@/lib/permissions':{isSuperAdmin}
+    'next/server':next,'@/auth':{auth:async()=>actor},'@/lib/prisma':{prisma},'@/lib/permissions':{isSuperAdmin},
+    '@/lib/class-teacher-access':{hasClassTeacherAssignment:async (classId,staffId)=>!!(await prisma.classTeacher.findUnique({where:{classId_staffId:{classId,staffId}}}))}
   });
   return {route,get parentQuery(){return parentQuery}};
 }
@@ -103,7 +106,7 @@ test('only superadmin can move class; assigned class teacher can edit basic prof
 test('the student edit UI uses JSON-safe errors, assigned-class profile edit and superadmin-only class moves',()=>{
  const page=fs.readFileSync('src/app/students/page.tsx','utf8');
  assert.match(page,/const raw = await response\.text\(\)/);assert.match(page,/parent-options\?/);
- assert.match(page,/Link Existing Parent/);assert.ok(page.includes('student.class?.teacherId === session?.user?.id'));
+ assert.match(page,/Link Existing Parent/);assert.ok(page.includes('student.class?.teacherAssignments?.some'));
  assert.ok(page.includes("isSuperAdmin && <button onClick={() => openModal(student, 'class')}"));
  assert.match(page,/canEditStudent\(student\)/);assert.match(page,/Teachers can edit these basic details only for students in their assigned class/);
  assert.match(page,/Unlink current Parent \(keep records\)/);

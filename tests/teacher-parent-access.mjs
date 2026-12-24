@@ -29,8 +29,8 @@ test('teacher Parent directory is scoped to active children in their assigned cl
   const response = await route.GET(new Request('https://ditmur.test/api/parents'));
   assert.equal(response.status, 200);
   assert.equal(args.where.students.some.status, 'ACTIVE');
-  assert.equal(args.where.students.some.class.is.teacherId, 'teacher-1');
-  assert.equal(args.select.students.where.class.is.teacherId, 'teacher-1');
+  assert.equal(args.where.students.some.class.is.teacherAssignments.some.staffId, 'teacher-1');
+  assert.equal(args.select.students.where.class.is.teacherAssignments.some.staffId, 'teacher-1');
 });
 
 test('assigned class teacher may update contacts for a Parent linked to their class', async () => {
@@ -44,7 +44,7 @@ test('assigned class teacher may update contacts for a Parent linked to their cl
   });
   const response = await route.PATCH(request({ id: 'P1', fullName: 'Guardian Name', email: 'NEW@EXAMPLE.COM', phone: '+2348012345678', confirmEmailChange: true }));
   assert.equal(response.status, 200);
-  assert.equal(scope.students.some.class.is.teacherId, 'teacher-1');
+  assert.equal(scope.students.some.class.is.teacherAssignments.some.staffId, 'teacher-1');
   assert.equal(update.data.email, 'new@example.com');
 });
 
