@@ -103,12 +103,13 @@ export default function Sidebar({ isMobile = false }: { isMobile?: boolean }) {
   return (
     <aside className={`w-72 bg-white h-screen min-h-0 shrink-0 flex-col border-r border-slate-200/80 ${isMobile ? '' : 'hidden md:flex'}`}>
       <div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-800 shadow-sm">
-          <img src="/logo.jpg" alt="Ditmur Academy" className="h-8 w-8 object-contain mix-blend-screen" />
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <img src="/logo.jpg" alt="Ditmur Academy crest" className="h-full w-full scale-[1.85] object-contain" />
         </span>
         <span className="min-w-0">
           <span className="block truncate text-sm font-black uppercase tracking-tight text-brand-800">Ditmur <span className="text-gold-500">Academy</span></span>
-          <span className="block truncate text-[11px] font-bold text-slate-400">{roleLabel} workspace</span>
+          <span className="mt-0.5 block truncate text-[11px] font-bold text-slate-400">{roleLabel} workspace</span>
+          <span aria-hidden="true" className="mt-1.5 block h-0.5 w-9 rounded-full bg-gold-400" />
         </span>
       </div>
       
@@ -117,7 +118,7 @@ export default function Sidebar({ isMobile = false }: { isMobile?: boolean }) {
       </div>
 
       <div className="shrink-0 border-t border-slate-100 px-5 py-3">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-300">Cultivating Excellence &amp; Discipline</p>
+        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Cultivating Excellence &amp; Discipline</p>
       </div>
     </aside>
   );

@@ -150,7 +150,7 @@ export default function MobileNav() {
           className="absolute inset-y-0 left-0 flex h-[100dvh] max-h-screen w-80 max-w-[85vw] min-w-0 flex-col bg-white text-slate-800 shadow-2xl">
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 p-4">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-800"><img src="/logo.jpg" alt="" className="h-7 w-7 object-contain mix-blend-screen" /></span>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><img src="/logo.jpg" alt="" className="h-full w-full scale-[1.85] object-contain" /></span>
               <h2 id="portal-navigation-title" className="text-sm font-black uppercase leading-tight text-brand-800">Ditmur <span className="text-gold-500">Academy</span><span className="block text-[10px] font-bold text-slate-400">Portal navigation</span></h2>
             </div>
             <button ref={closeButton} type="button" aria-label="Close portal navigation" onClick={closeMenu}
