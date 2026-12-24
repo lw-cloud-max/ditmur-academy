@@ -71,7 +71,8 @@ export default function GroupedMenu({ items, pathname, onNavigate, idPrefix }: {
             const Icon = item.icon;
             return <Link key={`${item.path}-${item.name}-${index}`} href={item.path} onClick={onNavigate}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${active ? 'bg-brand-50 text-brand-700 shadow-[inset_0_0_0_1px_var(--color-brand-100)]' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'}`}>
+              className={`relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${active ? 'bg-brand-50 text-brand-700 shadow-[inset_0_0_0_1px_var(--color-brand-100)]' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'}`}>
+              {active && <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-gold-400" />}
               <Icon aria-hidden="true" className={`h-4.5 w-4.5 shrink-0 ${active ? 'text-brand-600' : item.isFun ? 'text-gold-500' : 'text-slate-400'}`} />
               <span className="min-w-0 flex-1 break-words">{item.name}</span>
               {item.isFun && <Sparkles aria-label="Student Life" className="h-3.5 w-3.5 shrink-0 text-gold-500" />}

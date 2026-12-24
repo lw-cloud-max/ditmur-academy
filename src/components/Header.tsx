@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import MobileNav from './MobileNav';
 import LogoutButton from './LogoutButton';
 import HeaderCrumbs from './HeaderCrumbs';
+import BackButton from './BackButton';
+import QuickSearch from './QuickSearch';
 
 export default async function Header() {
   const session = await auth();
@@ -25,18 +27,20 @@ export default async function Header() {
 
   return (
     <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-md lg:px-8">
-      <div className="flex min-w-0 items-center gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <MobileNav />
+        <BackButton />
         <HeaderCrumbs />
+        <QuickSearch role={userRole} userId={session?.user?.id || ''} staffRole={session?.user?.staffRole || ''} />
       </div>
       
       <div className="flex items-center gap-3">
-        <span className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-500 md:flex">
+        <span className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-500 xl:flex">
           <CalendarDays className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
           {new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
         </span>
         <div className="flex items-center gap-3 border-l border-slate-200 pl-3 ml-1">
-          <div className="hidden text-right md:block">
+          <div className="hidden text-right lg:block">
             <p className="text-sm font-bold text-slate-800">{userName}</p>
             <p className="text-[10px] font-black uppercase tracking-wider text-brand-600">{session?.user?.staffRole === 'ACCOUNTANT_TEACHER' ? 'ACCOUNTANT & TEACHER' : userRole}</p>
           </div>

@@ -34,38 +34,42 @@ export function CardHead({ icon: Icon, title, sub, action }: {
 const TONES: Record<string, string> = {
   blue: 'bg-brand-50 text-brand-600',
   green: 'bg-emerald-50 text-emerald-600',
-  purple: 'bg-violet-50 text-violet-600',
   amber: 'bg-amber-50 text-amber-600',
   rose: 'bg-rose-50 text-rose-600',
   navy: 'bg-brand-800 text-gold-400'
 };
 
 export function StatCard({ label, value, sub, icon: Icon, tone = 'blue', spark }: {
-  label: string; value: ReactNode; sub?: string; icon: LucideIcon; tone?: keyof typeof TONES | string; spark?: number[];
+  label: string; value: ReactNode; sub?: string; icon: LucideIcon; tone?: keyof typeof TONES | string; spark?: (number | null)[];
 }) {
   return (
-    <Card className="relative overflow-hidden p-5 transition-transform duration-200 hover:-translate-y-0.5">
+    <Card className="relative overflow-hidden p-4 transition-transform duration-200 hover:-translate-y-0.5">
       <div className="flex items-start justify-between gap-3">
-        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${TONES[tone] ?? TONES.blue}`}>
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${TONES[tone] ?? TONES.blue}`}>
           <Icon className="h-5 w-5" aria-hidden="true" />
         </span>
-        {spark && spark.length > 1 && <Sparkline points={spark} className="h-8 w-20 text-brand-300" />}
+        <Sparkline points={spark ?? []} className="h-8 w-20 text-brand-300" />
       </div>
-      <p className="mt-4 text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</p>
-      <p className="mt-1 text-3xl font-black tracking-tight text-slate-900">{value}</p>
-      {sub && <p className="mt-1 text-xs font-semibold text-slate-400">{sub}</p>}
+      <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</p>
+      <p className="mt-1 text-[1.7rem] font-black leading-tight tracking-tight text-slate-900">{value}</p>
+      {sub && <p className="mt-0.5 text-xs font-semibold text-slate-400">{sub}</p>}
     </Card>
   );
 }
 
-/** Tiny inline SVG trend line. Normalises any numeric series to a 100×32 box. */
-export function Sparkline({ points, className = '' }: { points: number[]; className?: string }) {
-  if (points.length < 2) return null;
-  const min = Math.min(...points);
-  const max = Math.max(...points);
+/**
+ * Tiny inline SVG trend line. Normalises any numeric series to a 100×32 box.
+ * Null/unmarked points are dropped; with fewer than two real points there
+ * is nothing honest to draw, so it renders nothing (no fake flat line).
+ */
+export function Sparkline({ points, className = '' }: { points: (number | null)[]; className?: string }) {
+  const values = points.filter((point): point is number => typeof point === 'number' && Number.isFinite(point));
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
   const span = max - min || 1;
-  const step = 100 / (points.length - 1);
-  const coords = points.map((value, index) => `${(index * step).toFixed(1)},${(28 - ((value - min) / span) * 24).toFixed(1)}`);
+  const step = 100 / (values.length - 1);
+  const coords = values.map((value, index) => `${(index * step).toFixed(1)},${(28 - ((value - min) / span) * 24).toFixed(1)}`);
   return (
     <svg viewBox="0 0 100 32" className={className} aria-hidden="true" preserveAspectRatio="none">
       <polyline points={coords.join(' ')} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -97,7 +101,7 @@ export function PageHead({ eyebrow, title, sub, right }: { eyebrow?: string; tit
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        {eyebrow && <p className="text-xs font-bold uppercase tracking-widest text-brand-600">{eyebrow}</p>}
+        {eyebrow && <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-brand-600"><span aria-hidden="true" className="h-3 w-1 rounded-full bg-gold-400" />{eyebrow}</p>}
         <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
         {sub && <p className="mt-1 text-sm font-medium text-slate-500">{sub}</p>}
       </div>

@@ -6,7 +6,7 @@ import { Users, GraduationCap, School, CreditCard, ClipboardCheck, CalendarDays,
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Badge, Card, CardHead, EmptyNote, PageHead, StatCard, WeekBars } from '@/components/ui/primitives';
-import { greeting, type LevelBucket, type WeekDay } from '@/lib/dashboard-stats';
+import { greeting, greetingName, type LevelBucket, type WeekDay } from '@/lib/dashboard-stats';
 
 type Stats = {
   totalStudents: number; totalStaff: number; activeClasses: number; totalRevenue?: number;
@@ -39,29 +39,49 @@ export default function AdminDashboard({ canViewFinance = false }: { canViewFina
   }, []);
 
   const now = new Date();
-  const firstName = (session?.user?.name || 'there').split(' ')[0];
+  const firstName = greetingName(session?.user?.name);
   const today = stats?.attendanceToday;
+  const revenue = stats?.totalRevenue ?? 0;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 pb-24 animation-fade-in">
       <PageHead
         eyebrow={now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-        title={`${greeting(now)}, ${firstName} 👋`}
+        title={`${greeting(now)}, ${firstName}`}
         sub="Here's what's happening at Ditmur Academy today."
-        right={<Badge tone="blue">Staff workspace</Badge>}
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total students" value={loading ? '—' : stats?.totalStudents ?? 0} sub="active enrolments" icon={Users} tone="blue" />
         <StatCard label="Total staff" value={loading ? '—' : stats?.totalStaff ?? 0} sub="on the payroll" icon={GraduationCap} tone="green" />
-        <StatCard label="Active classes" value={loading ? '—' : stats?.activeClasses ?? 0} sub="across all levels" icon={School} tone="purple" />
-        <StatCard label="Today's attendance" value={loading || !today?.rate && today?.rate !== 0 ? '—' : `${Math.round(today.rate ?? 0)}%`}
-          sub={today?.marked ? `${today.marked} marked today` : 'register not marked yet'} icon={ClipboardCheck} tone="amber"
-          spark={stats?.attendanceWeek.map(day => day.rate ?? 0)} />
-        {canViewFinance && (
-          <StatCard label="Revenue collected" value={loading ? '—' : `₦${(stats?.totalRevenue ?? 0).toLocaleString()}`} sub="paid invoices" icon={CreditCard} tone="navy" />
-        )}
+        <StatCard label="Active classes" value={loading ? '—' : stats?.activeClasses ?? 0} sub="across all levels" icon={School} tone="navy" />
+        <StatCard label="Today's attendance" value={loading || today?.rate === null || today?.rate === undefined ? '—' : `${Math.round(today.rate)}%`}
+          sub={today?.marked ? `${today.marked} marked today` : 'no register taken yet'} icon={ClipboardCheck} tone="amber"
+          spark={stats?.attendanceWeek.map(day => day.rate)} />
       </div>
+
+      {canViewFinance && (
+        <Card className="relative overflow-hidden border-0 bg-gradient-to-r from-brand-800 to-brand-600 text-white shadow-pop">
+          <div className="absolute -right-10 -top-16 h-44 w-44 rounded-full bg-gold-400 opacity-20 blur-3xl" aria-hidden="true" />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 px-6 py-5">
+            <div className="flex items-center gap-4">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-gold-400">
+                <CreditCard className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-widest text-gold-400">Revenue collected</p>
+                <p className="mt-0.5 text-2xl font-black tracking-tight">
+                  {loading ? '—' : revenue > 0 ? `₦${revenue.toLocaleString()}` : 'No paid invoices yet'}
+                </p>
+                <p className="text-xs font-semibold text-blue-200">Paid invoices to date</p>
+              </div>
+            </div>
+            <Link href="/payments" className="inline-flex items-center gap-2 rounded-xl bg-gold-400 px-4 py-2.5 text-sm font-bold text-brand-900 shadow-sm transition-colors hover:bg-gold-300">
+              View payments <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">

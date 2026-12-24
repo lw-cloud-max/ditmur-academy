@@ -68,6 +68,14 @@ test('greeting follows the local hour', () => {
   assert.equal(stats.greeting(new Date(2026, 7, 4, 20)), 'Good evening');
 });
 
+test('greetingName never greets the user as "System"', () => {
+  assert.equal(stats.greetingName('System Admin'), 'Admin');
+  assert.equal(stats.greetingName('admin'), 'Admin');
+  assert.equal(stats.greetingName('Adaeze Okafor'), 'Adaeze');
+  assert.equal(stats.greetingName('  '), 'there');
+  assert.equal(stats.greetingName(null), 'there');
+});
+
 function makeDb() {
   return {
     student: {
@@ -150,4 +158,66 @@ test('dashboards keep their links and show only real numbers', () => {
   }
   const header = fs.readFileSync('src/components/Header.tsx', 'utf8');
   assert.equal(header.includes('Bell'), false); // no decorative unread dot
+});
+
+test('polish fixes: no orphan revenue card, no fake sparkline, no violet, no emoji greeting', () => {
+  const admin = fs.readFileSync('src/app/dashboards/AdminDashboard.tsx', 'utf8');
+  assert.equal(admin.includes('👋'), false);
+  assert.equal(admin.includes('tone="purple"'), false);
+  assert.match(admin, /No paid invoices yet/);
+  assert.match(admin, /View payments/);
+  assert.match(admin, /greetingName\(/);
+  const primitives = fs.readFileSync('src/components/ui/primitives.tsx', 'utf8');
+  assert.match(primitives, /Number\.isFinite/); // sparkline drops null points instead of faking a line
+  assert.equal(primitives.includes('violet'), false);
+  const student = fs.readFileSync('src/app/dashboards/StudentDashboard.tsx', 'utf8');
+  assert.equal(student.includes('👋'), false);
+  assert.equal(student.includes('violet'), false);
+});
+
+test('header carries quick search and a back button with role-safe pages', () => {
+  const header = fs.readFileSync('src/components/Header.tsx', 'utf8');
+  assert.match(header, /<QuickSearch/);
+  assert.match(header, /<BackButton/);
+  const quick = fs.readFileSync('src/components/QuickSearch.tsx', 'utf8');
+  assert.match(quick, /metaKey.*ctrlKey|ctrlKey.*metaKey/);
+  assert.match(quick, /toLowerCase\(\) === 'k'/);
+  assert.ok(quick.includes('/configuration'), 'search should offer Configuration to super admin');
+  assert.ok(quick.includes('isSuperAdmin'), 'super-admin pages must stay gated in search');
+  assert.ok(quick.includes('canSeeFinance'), 'finance pages must stay gated in search');
+  assert.ok(quick.includes("['ADMIN', 'STAFF', 'TEACHER']"), 'people search limited to staff-side roles');
+  const back = fs.readFileSync('src/components/BackButton.tsx', 'utf8');
+  assert.match(back, /ArrowLeft/);
+  assert.ok(back.includes("pathname === '/dashboard'"), 'back hides on the dashboard');
+  assert.match(back, /event\.altKey/);
+});
+
+test('search API is staff-only, returns names only, and ignores tiny queries', async () => {
+  const captured = {};
+  const prisma = {
+    student: { findMany: async args => { captured.student = args; return [{ id: 'DIT/STU/001', firstName: 'Ada', lastName: 'Okafor', class: { name: 'Primary 1A' } }]; } },
+    staff: { findMany: async args => { captured.staff = args; return [{ id: 'STF-1', firstName: 'Adaeze', lastName: 'Bello', role: 'TEACHER' }]; } },
+    class: { findMany: async () => [] }
+  };
+  const searchRoute = session => load('src/app/api/search/route.ts', {
+    'next/server': next,
+    '@/auth': { auth: async () => session },
+    '@/lib/prisma': { prisma }
+  });
+  const request = q => new Request(`https://ditmur.test/api/search?q=${q}`);
+  const student = await searchRoute({ user: { role: 'STUDENT', id: 's1' } }).GET(request('ada'));
+  assert.equal(student.status, 403);
+  const parent = await searchRoute({ user: { role: 'PARENT', id: 'p1' } }).GET(request('ada'));
+  assert.equal(parent.status, 403);
+  const response = await searchRoute({ user: { role: 'STAFF', id: 't1' } }).GET(request('ada'));
+  const json = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(json.data.students[0].label, 'Ada Okafor');
+  assert.equal(json.data.students[0].sub, 'Primary 1A');
+  assert.equal(json.data.staff[0].label, 'Adaeze Bello');
+  assert.equal(JSON.stringify(json.data).includes('email'), false);
+  assert.equal(captured.student.where.status, 'ACTIVE');
+  assert.match(JSON.stringify(captured.student.where), /firstName/);
+  const tiny = await searchRoute({ user: { role: 'ADMIN', id: 'admin-1' } }).GET(request('a'));
+  assert.deepEqual((await tiny.json()).data, { students: [], staff: [], classes: [] });
 });

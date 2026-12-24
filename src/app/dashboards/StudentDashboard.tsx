@@ -67,7 +67,7 @@ export default function StudentDashboard({ studentId }: { studentId: string }) {
           </div>
           <div className="text-center md:text-left">
             <p className="text-xs font-bold uppercase tracking-widest text-gold-400">Student workspace</p>
-            <h1 className="mt-1 text-3xl font-black tracking-tight">Welcome back, {student.firstName}! 👋</h1>
+            <h1 className="mt-1 text-3xl font-black tracking-tight">Welcome back, {student.firstName}!</h1>
             <p className="mt-1 text-sm font-bold text-blue-200">{student.id} • {student.class?.name || 'Unassigned'}</p>
           </div>
         </div>
@@ -99,7 +99,7 @@ export default function StudentDashboard({ studentId }: { studentId: string }) {
         <Card className="lg:col-span-2">
           <CardHead icon={MonitorPlay} title="Upcoming assessments" sub="Exams you can start or finish" />
           {upcomingExams.length === 0 ? (
-            <EmptyNote icon={MonitorPlay} title="No active exams." sub="Enjoy your study time! 📚" />
+            <EmptyNote icon={MonitorPlay} title="No active exams." sub="Enjoy your study time — no exams are scheduled right now." />
           ) : (
             <ul className="divide-y divide-slate-100">
               {upcomingExams.map((exam: DashboardExam) => {
@@ -144,7 +144,7 @@ export default function StudentDashboard({ studentId }: { studentId: string }) {
             <p className="mt-0.5 text-sm font-medium text-slate-500">Flashcards & trivia games</p>
           </Link>
           <Link href="/portfolio" className="group block rounded-card border border-slate-200/80 bg-white p-5 shadow-card transition-transform hover:-translate-y-0.5">
-            <FolderOpen className="h-7 w-7 text-violet-600" aria-hidden="true" />
+            <FolderOpen className="h-7 w-7 text-brand-600" aria-hidden="true" />
             <p className="mt-3 text-base font-bold text-slate-900">My portfolio</p>
             <p className="mt-0.5 text-sm font-medium text-slate-500">Your work, showcased</p>
           </Link>

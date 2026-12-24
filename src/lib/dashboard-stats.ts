@@ -84,6 +84,19 @@ export function upcomingEvents(events: CalendarRow[], now: Date, take = 4): Cale
     .slice(0, take);
 }
 
+/**
+ * First name for the greeting line. "System Admin" would otherwise greet
+ * the user as "System", so role-like names fall back to "Admin".
+ */
+export function greetingName(name?: string | null): string {
+  const cleaned = (name || '').trim().replace(/\s+/g, ' ');
+  if (!cleaned) return 'there';
+  const lower = cleaned.toLowerCase();
+  if (lower === 'admin' || lower.includes('system admin') || lower.includes('administrator')) return 'Admin';
+  const first = cleaned.split(' ')[0].replace(/[^A-Za-z'-]/g, '');
+  return first || 'there';
+}
+
 /** "Good morning/afternoon/evening" by local hour. */
 export function greeting(now: Date): string {
   const hour = now.getHours();
