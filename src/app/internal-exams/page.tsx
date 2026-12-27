@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { MonitorPlay, Clock, Plus, Loader2, Trash2, BookOpen, ToggleRight, ToggleLeft, Library, Database } from 'lucide-react';
+import { PageHead } from '@/components/ui/primitives';
 import Link from 'next/link';
 import QuestionBankTab from './QuestionBankTab';
 
@@ -69,18 +70,14 @@ export default function InternalExamPage() {
   };
 
   return (
-    <div className="space-y-6 pb-32 max-w-6xl mx-auto">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Internal Exams (CBT)</h1>
-          <p className="text-slate-500">Manage termly computer-based tests and global question banks.</p>
-        </div>
-        {activeTab === 'exams' && (
-          <button onClick={() => setIsModalOpen(true)} className="bg-[#0033A0] text-white px-4 py-2 rounded-lg hover:bg-[#002277] font-medium text-sm flex items-center gap-2">
+    <div className="mx-auto w-full max-w-6xl space-y-6 pb-24 animation-fade-in">
+      <PageHead eyebrow="Learning & Assessment" title="Internal Exams (CBT)" sub="Manage termly computer-based tests and global question banks."
+        right={activeTab === 'exams' && (
+          <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700">
             <Plus className="w-4 h-4" /> Create Internal Exam
           </button>
         )}
-      </div>
+      />
 
       <div className="flex gap-4 border-b border-slate-200">
         <button onClick={() => setActiveTab('exams')} className={`pb-4 px-2 text-sm font-bold transition-colors border-b-2 flex items-center gap-2 ${activeTab === 'exams' ? 'border-[#0033A0] text-[#0033A0]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
@@ -94,16 +91,16 @@ export default function InternalExamPage() {
       {activeTab === 'exams' ? (
         <>
           {loading ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" /></div>
+            <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" /></div>
           ) : exams.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 text-center">
+            <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 text-center">
               <div className="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4"><MonitorPlay className="w-8 h-8" /></div>
               <h3 className="text-lg font-bold text-slate-900 mb-1">No internal exams configured</h3>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {exams.map((exam) => (
-                <div key={exam.id} className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow relative group">
+                <div key={exam.id} className="rounded-card border border-slate-200/80 bg-white p-5 shadow-card hover:shadow-md transition-shadow relative group">
                   <button onClick={() => handleDeleteExam(exam.id, exam.title)} className="absolute top-4 right-4 p-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors border border-red-100 opacity-0 group-hover:opacity-100">
                     <Trash2 className="w-4 h-4" />
                   </button>

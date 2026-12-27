@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { MonitorPlay, Clock, Calendar, Plus, Loader2, Trash2 } from 'lucide-react';
+import { PageHead } from '@/components/ui/primitives';
 import Link from 'next/link';
 
 export default function EntranceExamPage() {
@@ -48,28 +49,26 @@ export default function EntranceExamPage() {
   };
 
   return (
-    <div className="space-y-6 pb-32">
-      <div className="flex justify-between items-start sm:items-center flex-col sm:flex-row gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Entrance Exams (CBT)</h1>
-          <p className="text-slate-500">Manage computer-based tests for external candidates.</p>
-        </div>
-        <button onClick={() => setIsModalOpen(true)} className="bg-[#0033A0] text-white px-4 py-2 rounded-lg hover:bg-[#002277] font-medium text-sm flex items-center gap-2">
-          <Plus className="w-4 h-4" /> Create New Exam
-        </button>
-      </div>
+    <div className="mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
+      <PageHead eyebrow="Learning & Assessment" title="Entrance Exams (CBT)" sub="Manage computer-based tests for external candidates."
+        right={(
+          <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700">
+            <Plus className="w-4 h-4" /> Create New Exam
+          </button>
+        )}
+      />
 
       {loading ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" /></div>
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" /></div>
       ) : exams.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 text-center">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 text-center">
           <div className="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4"><MonitorPlay className="w-8 h-8" /></div>
           <h3 className="text-lg font-bold text-slate-900 mb-1">No entrance exams configured</h3>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {exams.map((exam) => (
-            <div key={exam.id} className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow relative group">
+            <div key={exam.id} className="rounded-card border border-slate-200/80 bg-white p-5 shadow-card hover:shadow-md transition-shadow relative group">
               
               {/* VISIBLE DELETE BUTTON */}
               <button onClick={() => handleDeleteExam(exam.id, exam.title)} className="absolute top-4 right-4 p-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors border border-red-100">

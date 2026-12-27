@@ -79,10 +79,10 @@ export default function MyExamsPage() {
   };
 
   return (
-    <div className="space-y-6 pb-32 max-w-6xl mx-auto animation-fade-in">
+    <div className="mx-auto w-full max-w-6xl space-y-6 pb-24 animation-fade-in">
       {/* Header */}
       <div className="text-center mb-8">
-        <div className="w-20 h-20 bg-gradient-to-br from-[#0033A0] to-[#002277] rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+        <div className="w-20 h-20 bg-gradient-to-br from-brand-800 to-brand-600 rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-pop ring-4 ring-gold-400/30">
           <BookOpen className="w-10 h-10 text-white" />
         </div>
         <h1 className="text-3xl font-black text-slate-900 mb-2">My Exams</h1>
@@ -111,7 +111,7 @@ export default function MyExamsPage() {
           <Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" />
         </div>
       ) : exams.length === 0 ? (
-        <div className="text-center p-12 bg-white rounded-xl border border-slate-200">
+        <div className="text-center p-12 rounded-card border border-slate-200/80 bg-white shadow-card">
           <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
           <p className="font-medium text-slate-700">No exams available</p>
           <p className="text-sm text-slate-500 mt-1">Exams appear here when published for your class. Ask your teacher to check activation and class assignment.</p>
@@ -125,7 +125,7 @@ export default function MyExamsPage() {
             const available = isExamAvailable(exam);
 
             return (
-              <div key={exam.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden hover:shadow-md transition-shadow">
+              <div key={exam.id} className="rounded-card border border-slate-200/80 bg-white shadow-card overflow-hidden hover:shadow-md transition-shadow">
                 <div className="p-6">
                   <div className="flex items-start justify-between mb-4">
                     <div>
