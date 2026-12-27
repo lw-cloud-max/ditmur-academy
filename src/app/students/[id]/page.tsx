@@ -85,15 +85,16 @@ export default function StudentProfilePage() {
   }
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-32">
-      <Link href="/students" className="text-sm font-bold text-[#0033A0] hover:text-blue-800 flex items-center gap-1 mb-2 w-fit">
+    <div className="mx-auto w-full max-w-5xl space-y-6 pb-24 animation-fade-in">
+      <Link href="/students" className="mb-2 inline-flex w-fit items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-brand-700 shadow-sm transition-colors hover:border-brand-200 hover:bg-brand-50">
         <ArrowLeft className="w-4 h-4" /> Back to Directory
       </Link>
 
       {/* HEADER CARD */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="rounded-card border border-slate-200/80 bg-white shadow-card overflow-hidden">
         {/* Cover Photo Area */}
-        <div className="h-32 bg-gradient-to-r from-blue-600 to-indigo-600 relative">
+        <div className="relative h-32 bg-gradient-to-br from-brand-800 via-brand-700 to-brand-600">
+          <span aria-hidden="true" className="absolute -right-10 -top-16 h-44 w-44 rounded-full bg-gold-400 opacity-25 blur-3xl" />
           <div className="absolute top-4 right-4">
             <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
               student.status === 'ACTIVE' ? 'bg-emerald-400 text-emerald-950' : 'bg-slate-400 text-white'
@@ -146,7 +147,7 @@ export default function StudentProfilePage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         
         {/* Academic Details */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-6">
           <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2 border-b border-slate-100 pb-3">
             <GraduationCap className="w-5 h-5 text-[#0033A0]" /> Academic Information
           </h2>
@@ -167,7 +168,7 @@ export default function StudentProfilePage() {
         </div>
 
         {/* Parent Details */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-6">
           <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2 border-b border-slate-100 pb-3">
             <Users className="w-5 h-5 text-emerald-600" /> Parent / Guardian
           </h2>

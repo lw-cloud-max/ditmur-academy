@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { usePaystackPayment } from 'react-paystack';
+import { PageHead } from '@/components/ui/primitives';
 import { 
   CreditCard, Search, Filter, ArrowUpRight, ArrowDownRight, 
   Wallet, Receipt, CheckCircle2, Clock, Plus, Loader2, X, Landmark, Copy
@@ -157,18 +158,14 @@ export default function PaymentsPage() {
   if (!canSeeFinance && !canSeeOwnFees) return <div className="p-10 text-slate-700">School finance is only available to the super admin and accountant.</div>;
 
   return (
-    <div className="space-y-6 pb-32 max-w-6xl mx-auto">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Payments & Fees</h1>
-          <p className="text-slate-500">{isReadOnly ? userRole === 'PARENT' ? 'View your children’s invoices and pay by school bank transfer.' : 'View your fee information.' : 'Track tuition payments, issue invoices, and manage school revenue.'}</p>
-        </div>
-        {!isReadOnly && (
-          <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-[#0033A0] text-white px-4 py-2 rounded-lg hover:bg-[#002277] transition-colors font-medium text-sm">
+    <div className="mx-auto w-full max-w-6xl space-y-6 pb-24 animation-fade-in">
+      <PageHead eyebrow="Finance" title="Payments & Fees" sub={isReadOnly ? userRole === 'PARENT' ? 'View your children’s invoices and pay by school bank transfer.' : 'View your fee information.' : 'Track tuition payments, issue invoices, and manage school revenue.'}
+        right={!isReadOnly && (
+          <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700">
             <Plus className="w-4 h-4" /> Create New Invoice
           </button>
         )}
-      </div>
+      />
 
       {userRole === 'PARENT' && (
         <section aria-labelledby="bank-transfer-title" className="rounded-2xl border border-blue-200 bg-blue-50 p-4 sm:p-6 shadow-sm">
@@ -199,7 +196,7 @@ export default function PaymentsPage() {
 
       {/* Financial Overview Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden">
+        <div className="rounded-card border border-slate-200/80 bg-white p-6 shadow-card relative overflow-hidden">
           <div className="absolute right-0 top-0 w-24 h-24 bg-emerald-50 rounded-bl-full -mr-4 -mt-4 z-0"></div>
           <div className="relative z-10">
             <p className="text-sm font-medium text-slate-500 mb-1">{isReadOnly ? "Total Fees Paid" : "Total Revenue Collected"}</p>
@@ -211,7 +208,7 @@ export default function PaymentsPage() {
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden">
+        <div className="rounded-card border border-slate-200/80 bg-white p-6 shadow-card relative overflow-hidden">
           <div className="absolute right-0 top-0 w-24 h-24 bg-amber-50 rounded-bl-full -mr-4 -mt-4 z-0"></div>
           <div className="relative z-10">
             <p className="text-sm font-medium text-slate-500 mb-1">{isReadOnly ? "Outstanding Balance" : "Pending Fees"}</p>
@@ -223,7 +220,7 @@ export default function PaymentsPage() {
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden">
+        <div className="rounded-card border border-slate-200/80 bg-white p-6 shadow-card relative overflow-hidden">
           <div className="absolute right-0 top-0 w-24 h-24 bg-red-50 rounded-bl-full -mr-4 -mt-4 z-0"></div>
           <div className="relative z-10">
             <p className="text-sm font-medium text-slate-500 mb-1">Overdue Payments</p>
@@ -236,7 +233,7 @@ export default function PaymentsPage() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row gap-4 rounded-card border border-slate-200/80 bg-white p-4 shadow-card">
         <div className="relative flex-1">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input type="text" placeholder="Search by student name, ID, or invoice number..." className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:border-[#0033A0] outline-none transition-all" />
@@ -250,7 +247,7 @@ export default function PaymentsPage() {
       </div>
 
       {/* Transactions Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="rounded-card border border-slate-200/80 bg-white shadow-card overflow-hidden">
         {loading ? (
           <div className="p-12 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" /></div>
         ) : invoices.length === 0 ? (
