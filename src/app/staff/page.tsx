@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import TemporaryPasswordNotice, { type IssuedCredential } from '@/components/TemporaryPasswordNotice';
+import { PageHead } from '@/components/ui/primitives';
 import { Search, Plus, MoreVertical, GraduationCap, Loader2, Mail, Trash2 } from 'lucide-react';
 
 type StaffClassSummary = { id: string; name: string };
@@ -148,24 +149,22 @@ export default function StaffPage() {
     (`${s.firstName} ${s.lastName} ${s.id}`.toLowerCase().includes(search.toLowerCase()))
   );
   return (
-    <div className="space-y-6 pb-32">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Staff Directory</h1>
-          <p className="text-slate-500">Manage teachers, administrators, accountants and support staff. New logins receive a temporary password.</p>
-        </div>
-        {isSuperAdmin && <button 
-          onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors text-sm font-medium"
-        >
-          <Plus className="w-4 h-4" /> Add Staff Member
-        </button>}
-      </div>
+    <div className="mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
+      <PageHead eyebrow="Admissions & People" title="Staff Directory" sub="Manage teachers, administrators, accountants and support staff. New logins receive a temporary password."
+        right={isSuperAdmin && (
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700"
+          >
+            <Plus className="w-4 h-4" /> Add Staff Member
+          </button>
+        )}
+      />
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</div>}
       {message && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">{message}</div>}
       <TemporaryPasswordNotice credential={issuedCredential} onClose={() => setIssuedCredential(null)} />
-      <div className="flex flex-col sm:flex-row gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row gap-4 rounded-card border border-slate-200/80 bg-white p-4 shadow-card">
         <div className="relative flex-1">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input 
@@ -186,11 +185,11 @@ export default function StaffPage() {
       </div>
 
       {loading ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 flex justify-center">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 flex justify-center">
           <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
         </div>
       ) : shownStaff.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 text-center">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 text-center">
           <div className="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4">
             <GraduationCap className="w-8 h-8" />
           </div>
@@ -198,7 +197,7 @@ export default function StaffPage() {
           <p className="text-slate-500 text-sm mb-4">Add your first teacher or administrator to the system.</p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="min-w-[850px] w-full text-left border-collapse">
               <thead>
