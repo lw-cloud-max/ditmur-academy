@@ -5,6 +5,7 @@ import {
   Plus, Search, Filter, Loader2, X, Save, Clock, Users, BookOpen, 
   CheckCircle2, AlertCircle, Play, Pause, Eye, Trash2, Edit2, Settings, BarChart3
 } from 'lucide-react';
+import { PageHead } from '@/components/ui/primitives';
 import Link from 'next/link';
 
 interface Exam {
@@ -129,33 +130,28 @@ export default function InternalExamsPage() {
   });
 
   return (
-    <div className="space-y-6 pb-32 max-w-7xl mx-auto animation-fade-in">
+    <div className="mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <BookOpen className="w-7 h-7 text-[#0033A0]" />
-            Internal Exams
-          </h1>
-          <p className="text-slate-500 mt-1">Create and manage exams for students</p>
-        </div>
-        <div className="flex gap-3">
-          <Link
-            href="/internal-question-bank"
-            className="px-6 py-3 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors flex items-center gap-2"
-          >
-            <BookOpen className="w-5 h-5" />
-            Question Bank
-          </Link>
-          <Link
-            href="/internal-exams-new/create"
-            className="px-6 py-3 bg-[#0033A0] text-white rounded-xl font-bold hover:bg-[#002277] transition-colors flex items-center gap-2"
-          >
-            <Plus className="w-5 h-5" />
-            Create Exam
-          </Link>
-        </div>
-      </div>
+      <PageHead eyebrow="Learning & Assessment" title="Internal Exams" sub="Create and manage exams for students"
+        right={(
+          <span className="flex flex-wrap gap-3">
+            <Link
+              href="/internal-question-bank"
+              className="flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+            >
+              <BookOpen className="w-5 h-5" />
+              Question Bank
+            </Link>
+            <Link
+              href="/internal-exams-new/create"
+              className="flex items-center gap-2 rounded-xl bg-brand-600 px-6 py-3 font-bold text-white shadow-sm transition-colors hover:bg-brand-700"
+            >
+              <Plus className="w-5 h-5" />
+              Create Exam
+            </Link>
+          </span>
+        )}
+      />
 
       {/* Info Card */}
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-start gap-3">
@@ -172,7 +168,7 @@ export default function InternalExamsPage() {
       </div>
 
       {/* Filters */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-4">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="flex-1 relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -202,7 +198,7 @@ export default function InternalExamsPage() {
           <Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" />
         </div>
       ) : filteredExams.length === 0 ? (
-        <div className="text-center p-12 bg-white rounded-xl border border-slate-200">
+        <div className="text-center p-12 rounded-card border border-slate-200/80 bg-white shadow-card">
           <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
           <p className="font-medium text-slate-700">No exams found</p>
           <p className="text-sm text-slate-500 mt-1">Create questions in the Question Bank first, then create exams here</p>
@@ -210,7 +206,7 @@ export default function InternalExamsPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredExams.map(exam => (
-            <div key={exam.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden hover:shadow-md transition-shadow">
+            <div key={exam.id} className="rounded-card border border-slate-200/80 bg-white shadow-card overflow-hidden hover:shadow-md transition-shadow">
               <div className="p-5">
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex-1">

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { BookOpen, FileDown, Loader2, Sparkles, Trash2 } from 'lucide-react';
+import { FileDown, Loader2, Sparkles, Trash2 } from 'lucide-react';
+import { PageHead } from '@/components/ui/primitives';
 
 type Lookup = { id: string; name: string };
 type Note = {
@@ -133,12 +134,11 @@ export default function LessonNotesManager() {
     return <div className="p-8 text-slate-700">Only teachers and admins can manage lesson notes. Students can read published notes in Study Hub.</div>;
   }
   const input = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600';
-  return <div className="max-w-6xl mx-auto pb-28 space-y-6">
-    <header><h1 className="text-2xl font-black text-slate-900 flex items-center gap-2"><BookOpen className="text-blue-700" /> Lesson Notes</h1>
-      <p className="text-sm text-slate-600 mt-1">Type a note, attach a file, or generate the note, evaluation and assignment in one AI request. Publish when ready.</p></header>
+  return <div className="mx-auto w-full max-w-6xl space-y-6 pb-24 animation-fade-in">
+    <PageHead eyebrow="Learning & Assessment" title="Lesson Notes" sub="Type a note, attach a file, or generate the note, evaluation and assignment in one AI request. Publish when ready." />
     {error && <p role="alert" className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl">{error}</p>}
     {message && <p role="status" className="bg-green-50 border border-green-200 text-green-800 p-4 rounded-xl">{message}</p>}
-    <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-5">
+    <section className="rounded-card border border-slate-200/80 bg-white shadow-card p-4 sm:p-6 space-y-5">
       <div className="flex items-center justify-between gap-3"><h2 className="font-bold text-lg">{editingId ? 'Edit lesson note' : 'New lesson note'}</h2>
         {editingId && <button type="button" onClick={reset} className="text-sm font-bold text-blue-700">New note instead</button>}</div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -149,7 +149,7 @@ export default function LessonNotesManager() {
         <label className="text-sm font-semibold sm:col-span-2">Topic / title *<input maxLength={200} className={`${input} mt-1`} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="e.g. Fractions: adding unlike denominators" /></label>
         <label className="text-sm font-semibold">Week (optional)<input type="number" min="1" max="52" className={`${input} mt-1`} value={form.week} onChange={e => setForm({ ...form, week: Number(e.target.value) })} /></label>
       </div>
-      <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
+      <div className="rounded-card border border-blue-200 bg-blue-50 p-4 space-y-3">
         <label className="block text-sm font-semibold text-blue-900">AI instructions (optional, all in one prompt)
           <textarea className={`${input} mt-1 min-h-24`} maxLength={2000} value={instructions} onChange={e => setInstructions(e.target.value)} placeholder="e.g. Explain with local examples, use 3 worked examples, and generate 5 evaluation questions plus a short assignment." /></label>
         <button type="button" onClick={generate} disabled={generating || busy} className="w-full sm:w-auto rounded-xl bg-blue-800 text-white px-5 py-3 font-bold flex items-center justify-center gap-2 disabled:opacity-60">
@@ -163,7 +163,7 @@ export default function LessonNotesManager() {
         <label className="block text-sm font-semibold">Evaluation questions<textarea className={`${input} mt-1 min-h-36 font-normal`} maxLength={8000} value={form.evaluation} onChange={e => setForm({ ...form, evaluation: e.target.value })} placeholder="1. ..." /></label>
         <label className="block text-sm font-semibold">Assignment<textarea className={`${input} mt-1 min-h-36 font-normal`} maxLength={8000} value={form.assignment} onChange={e => setForm({ ...form, assignment: e.target.value })} placeholder="1. ..." /></label>
       </div>
-      <div className="rounded-xl border border-slate-200 p-4 space-y-2">
+      <div className="rounded-card border border-slate-200/80 p-4 space-y-2">
         <label htmlFor="lesson-note-file" className="block text-sm font-semibold">Optional document: PDF, DOCX or PPTX (max 3 MB)</label>
         <input id="lesson-note-file" ref={fileInput} type="file" accept=".pdf,.docx,.pptx" onChange={e => { setFile(e.target.files?.[0] || null); setRemoveFile(false); }} className="block w-full text-sm" />
         {attachedName && !file && !removeFile && <div className="text-sm">Attached: {attachedName} <button type="button" className="ml-2 text-red-700 font-bold" onClick={() => setRemoveFile(true)}>Remove</button></div>}

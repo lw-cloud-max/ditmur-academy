@@ -3,8 +3,9 @@
 import { useState, useEffect } from 'react';
 import { 
   Search, Plus, Upload, Loader2, Trash2, CheckCircle2, Type, Database, 
-  BookOpen, Edit2, X, Save, Sparkles, Wand2, GraduationCap, Filter
+  BookOpen, Edit2, X, Save, Sparkles, Wand2, Filter
 } from 'lucide-react';
+import { PageHead } from '@/components/ui/primitives';
 
 export default function QuestionBankPage() {
   const [questions, setQuestions] = useState<any[]>([]);
@@ -265,20 +266,12 @@ export default function QuestionBankPage() {
   };
 
   return (
-    <div className="space-y-6 pb-32 max-w-7xl mx-auto animation-fade-in">
+    <div className="mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <GraduationCap className="w-7 h-7 text-[#0033A0]" />
-            JAMB, WAEC & NECO Question Bank
-          </h1>
-          <p className="text-slate-500 mt-1">Manage past questions for exam practice</p>
-        </div>
-      </div>
+      <PageHead eyebrow="Learning & Assessment" title="JAMB, WAEC & NECO Question Bank" sub="Manage past questions for exam practice" />
 
       {/* Exam Type & Subject Selectors */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-4 items-end">
+      <div className="rounded-card border border-slate-200/80 bg-white p-4 shadow-card flex flex-col sm:flex-row gap-4 items-end">
         <div className="flex-1 w-full">
           <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">1. Select Exam Type</label>
           <select 
@@ -582,7 +575,7 @@ export default function QuestionBankPage() {
           ) : (
             <div className="space-y-4">
               {questions.map((q, index) => (
-                <div key={q.id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 relative group">
+                <div key={q.id} className="rounded-card border border-slate-200/80 bg-white shadow-card p-6 relative group">
                   <div className="absolute top-4 right-4 flex gap-2">
                     {/* AI Generate Explanation Button */}
                     {!q.explanation && (

@@ -239,7 +239,7 @@ export default function ExamPracticePage() {
   // Results View
   if (showResults) {
     return (
-      <div className="max-w-4xl mx-auto pb-32 animation-fade-in">
+      <div className="mx-auto w-full max-w-4xl pb-24 animation-fade-in">
         {/* Score Card */}
         <div className={`rounded-2xl p-8 mb-8 border-2 ${getScoreBg(score)}`}>
           <div className="text-center">
@@ -350,9 +350,9 @@ export default function ExamPracticePage() {
   // Practice View
   if (isStarted && currentQuestion) {
     return (
-      <div className="max-w-4xl mx-auto pb-32 animation-fade-in">
+      <div className="mx-auto w-full max-w-4xl pb-24 animation-fade-in">
         {/* Header */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-6">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-4 mb-6">
           <div className="flex justify-between items-center">
             <div>
               <h2 className="font-bold text-slate-900">{examType} - {subject}</h2>
@@ -380,7 +380,7 @@ export default function ExamPracticePage() {
         </div>
 
         {/* Question */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 mb-6">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-8 mb-6">
           <div className="mb-6">
             <div className="flex items-center gap-2 mb-4">
               <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-bold">
@@ -489,7 +489,7 @@ export default function ExamPracticePage() {
   // History View
   if (showHistory) {
     return (
-      <div className="max-w-4xl mx-auto pb-32 animation-fade-in">
+      <div className="mx-auto w-full max-w-4xl pb-24 animation-fade-in">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-2xl font-bold text-slate-900">Practice History</h2>
           <button
@@ -501,7 +501,7 @@ export default function ExamPracticePage() {
         </div>
 
         {practiceHistory.length === 0 ? (
-          <div className="text-center p-12 bg-white rounded-xl border border-slate-200">
+          <div className="text-center p-12 rounded-card border border-slate-200/80 bg-white shadow-card">
             <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
             <p className="font-medium text-slate-700">No practice sessions yet</p>
             <p className="text-sm text-slate-500 mt-1">Start practicing to see your history here</p>
@@ -509,7 +509,7 @@ export default function ExamPracticePage() {
         ) : (
           <div className="space-y-4">
             {practiceHistory.map((session: any) => (
-              <div key={session.id} className="bg-white rounded-xl border border-slate-200 p-4 flex justify-between items-center">
+              <div key={session.id} className="rounded-card border border-slate-200/80 bg-white shadow-card p-4 flex justify-between items-center">
                 <div>
                   <p className="font-bold text-slate-900">{session.examType} - {session.subject}</p>
                   <p className="text-sm text-slate-500">
@@ -534,10 +534,10 @@ export default function ExamPracticePage() {
 
   // Setup View
   return (
-    <div className="max-w-4xl mx-auto pb-32 animation-fade-in">
+    <div className="mx-auto w-full max-w-4xl pb-24 animation-fade-in">
       {/* Header */}
       <div className="text-center mb-8">
-        <div className="w-20 h-20 bg-gradient-to-br from-[#0033A0] to-[#002277] rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+        <div className="w-20 h-20 bg-gradient-to-br from-brand-800 to-brand-600 rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-pop ring-4 ring-gold-400/30">
           <GraduationCap className="w-10 h-10 text-white" />
         </div>
         <h1 className="text-3xl font-black text-slate-900 mb-2">JAMB, WAEC & NECO CBT Practice</h1>
@@ -567,7 +567,7 @@ export default function ExamPracticePage() {
       </div>
 
       {/* Configuration */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 mb-6">
+      <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-6 mb-6">
         <h3 className="font-bold text-slate-900 mb-4">Configure Practice</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
