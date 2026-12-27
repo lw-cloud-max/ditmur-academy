@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 test('Parent cards can shrink on narrow phones; action button stays separate from unbroken email', () => {
   const page = fs.readFileSync('src/app/parents/page.tsx', 'utf8');
-  assert.match(page, /min-w-0 max-w-full bg-white rounded-xl border/);
+  assert.match(page, /min-w-0 max-w-full rounded-card border/);
   assert.match(page, /flex min-w-0 max-w-full items-start justify-between gap-2/);
   assert.match(page, /className="min-w-0 flex-1"/);
   assert.match(page, /break-all underline-offset-2/);

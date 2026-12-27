@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import TemporaryPasswordNotice, { type IssuedCredential } from '@/components/TemporaryPasswordNotice';
+import { PageHead } from '@/components/ui/primitives';
 import { 
   Search, Plus, Filter, MoreVertical, Users, Loader2, Trash2,
   Edit, Eye, Mail, Phone, X, Save, UserCircle
@@ -145,24 +146,19 @@ export default function ParentsPage() {
   });
 
   return (
-    <div className="space-y-6 pb-32 max-w-7xl mx-auto animation-fade-in">
+    <div className="mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <UserCircle className="w-7 h-7 text-[#0033A0]" />
-            Parents Directory
-          </h1>
-          <p className="text-slate-500 mt-1">Manage parent accounts and their linked students</p>
-          {isSuperAdmin && <div className="mt-2 flex flex-wrap gap-2">
-            <a href="/parent-reconciliation" className="inline-flex min-h-10 items-center rounded-lg bg-blue-50 px-3 text-sm font-bold text-blue-800 hover:bg-blue-100">Preview Excel parent roster (no changes)</a>
-            <Link href="/parent-households" className="inline-flex min-h-10 items-center rounded-lg bg-emerald-50 px-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Review possible sibling households</Link>
-          </div>}
-        </div>
-      </div>
+      <PageHead eyebrow="Admissions & People" title="Parents Directory" sub="Manage parent accounts and their linked students"
+        right={isSuperAdmin && (
+          <span className="flex flex-wrap gap-2">
+            <a href="/parent-reconciliation" className="inline-flex min-h-10 items-center rounded-xl bg-blue-50 px-3 text-sm font-bold text-blue-800 hover:bg-blue-100">Preview Excel parent roster (no changes)</a>
+            <Link href="/parent-households" className="inline-flex min-h-10 items-center rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Review possible sibling households</Link>
+          </span>
+        )}
+      />
 
       {/* Search and Filters */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-4">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="flex-1 relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -183,7 +179,7 @@ export default function ParentsPage() {
 
       <TemporaryPasswordNotice credential={credential} onClose={() => setCredential(null)} />
       {/* Parents List */}
-      <div className="min-w-0 max-w-full bg-white rounded-xl border border-slate-200 shadow-sm">
+      <div className="min-w-0 max-w-full rounded-card border border-slate-200/80 bg-white shadow-card">
         {loading ? (
           <div className="flex justify-center p-12">
             <Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" />
