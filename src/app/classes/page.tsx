@@ -4,6 +4,7 @@ import { useCallback, useState, useEffect } from 'react';
 import { Search, Filter, MoreVertical, Eye, UserPlus, School, Loader2, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import { PageHead } from '@/components/ui/primitives';
 
 type Teacher = { id: string; firstName: string; lastName: string; role: string; status?: string };
 type ClassAssignment = { staffId: string; staff: Teacher };
@@ -122,15 +123,10 @@ export default function ClassesPage() {
     : [];
 
   return (
-    <div className="space-y-6 pb-32">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Classes</h1>
-          <p className="text-slate-500">Browse school classes and their class teachers.</p>
-        </div>
-      </div>
+    <div className="mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
+<PageHead eyebrow="School Operations" title="Classes" sub="Browse school classes and their class teachers." />
 
-      <div className="flex flex-col sm:flex-row gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row gap-4 rounded-card border border-slate-200/80 bg-white p-4 shadow-card">
         <div className="relative flex-1">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
@@ -147,7 +143,7 @@ export default function ClassesPage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-visible">
+      <div className="rounded-card border border-slate-200/80 bg-white shadow-card overflow-visible">
         {loading ? (
           <div className="p-12 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" /></div>
         ) : filteredClasses.length === 0 ? (

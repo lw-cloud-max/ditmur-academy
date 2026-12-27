@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Calendar as CalendarIcon, Clock, MapPin, ChevronLeft, ChevronRight, Info, Plus, Loader2, Trash2 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
+import { PageHead } from '@/components/ui/primitives';
 
 export default function CalendarPage() {
   const { data: session } = useSession();
@@ -100,23 +101,19 @@ export default function CalendarPage() {
   };
 
   return (
-    <div className="space-y-6 pb-32 max-w-6xl mx-auto animation-fade-in">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">School Calendar</h1>
-          <p className="text-slate-500">View upcoming school events, holidays, and examination schedules.</p>
-        </div>
-        {!isReadOnly && (
-          <button onClick={() => setIsModalOpen(true)} className="bg-[#0033A0] text-white px-4 py-2 rounded-lg hover:bg-[#002277] font-medium text-sm flex items-center gap-2 shadow-sm">
+    <div className="mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
+      <PageHead eyebrow="School Operations" title="School Calendar" sub="View upcoming school events, holidays, and examination schedules."
+        right={!isReadOnly && (
+          <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700">
             <Plus className="w-4 h-4" /> Add Event
           </button>
         )}
-      </div>
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         
         {/* Main Calendar View */}
-        <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="lg:col-span-3 rounded-card border border-slate-200/80 bg-white shadow-card overflow-hidden">
           {/* Calendar Header */}
           <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50">
             <h2 className="text-xl font-black text-[#0033A0]">
@@ -175,7 +172,7 @@ export default function CalendarPage() {
 
         {/* Sidebar Events List */}
         <div className="space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+          <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-6">
             <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
               <Info className="w-5 h-5 text-[#0033A0]" /> Legend
             </h3>

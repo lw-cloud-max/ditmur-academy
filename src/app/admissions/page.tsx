@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import TemporaryPasswordNotice, { type IssuedCredential } from '@/components/TemporaryPasswordNotice';
+import { PageHead } from '@/components/ui/primitives';
 import { User, Users, BookOpen, CheckCircle2, ChevronRight, ChevronLeft, Loader2, AlertCircle } from 'lucide-react';
 
 export default function AdmissionsPage() {
@@ -69,11 +70,8 @@ export default function AdmissionsPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">New Admission</h1>
-        <p className="text-slate-500">Process a new student application and assign them to a class.</p>
-      </div>
+    <div className="mx-auto w-full max-w-4xl space-y-6 pb-24 animation-fade-in">
+<PageHead eyebrow="Admissions & People" title="New Admission" sub="Process a new student application and assign them to a class." />
 
       {successMessage && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 p-4 rounded-xl flex items-center gap-3">
@@ -90,7 +88,7 @@ export default function AdmissionsPage() {
       )}
 
       {/* Progress Steps */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex justify-between items-center">
+      <div className="rounded-card border border-slate-200/80 bg-white p-4 shadow-card flex justify-between items-center">
         {[
           { num: 1, title: 'Student Info', icon: User },
           { num: 2, title: 'Parent Info', icon: Users },
@@ -111,7 +109,7 @@ export default function AdmissionsPage() {
       </div>
 
       {/* Form Area */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-6 sm:p-8">
         <form onSubmit={submitForm}>
           
           {/* STEP 1: Student Details */}

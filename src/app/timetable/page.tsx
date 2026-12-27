@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Calendar, Plus, Clock, Loader2, Trash2, MapPin, User, BookOpen } from 'lucide-react';
 import { useSession } from 'next-auth/react';
+import { PageHead } from '@/components/ui/primitives';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
@@ -145,31 +146,27 @@ export default function TimetablePage() {
   };
 
   return (
-    <div className="space-y-6 pb-32">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Class Timetable</h1>
-          <p className="text-slate-500">{isReadOnly ? "View your child's weekly class schedule and subjects." : "Schedule subjects, teachers, and rooms for the week."}</p>
-        </div>
-      {!isReadOnly && (
-        <button 
-          onClick={() => setIsModalOpen(true)}
+    <div className="mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
+      <PageHead eyebrow="School Operations" title="Class Timetable" sub={isReadOnly ? "View your child's weekly class schedule and subjects." : "Schedule subjects, teachers, and rooms for the week."}
+        right={!isReadOnly && (
+          <button
+            onClick={() => setIsModalOpen(true)}
             disabled={!selectedClass}
-            className="flex items-center gap-2 bg-[#0033A0] text-white px-4 py-2 rounded-lg hover:bg-[#002277] transition-colors font-medium text-sm disabled:bg-slate-300 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-300"
           >
             <Plus className="w-4 h-4" /> Add Time Block
           </button>
         )}
-      </div>
+      />
 
       {isReadOnly && userRole === 'STUDENT' && (
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm mb-4">
+        <div className="rounded-card border border-slate-200/80 bg-white p-4 shadow-card mb-4">
           <p className="text-sm font-bold text-[#0033A0]">Note: You are viewing the timetable for your assigned class.</p>
         </div>
       )}
 
       {(!isReadOnly || userRole === 'PARENT') && (
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+        <div className="rounded-card border border-slate-200/80 bg-white p-4 shadow-card flex items-center gap-4">
           <label className="text-sm font-bold text-slate-700 whitespace-nowrap">Viewing Schedule For:</label>
           <select 
             value={selectedClass} 
@@ -185,7 +182,7 @@ export default function TimetablePage() {
       )}
 
       {loading ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-24 flex justify-center">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-24 flex justify-center">
           <Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" />
         </div>
       ) : (
@@ -194,7 +191,7 @@ export default function TimetablePage() {
             const dayEntries = getEntriesForDay(day);
             
             return (
-              <div key={day} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-full min-h-[400px]">
+              <div key={day} className="rounded-card border border-slate-200/80 bg-white shadow-card overflow-hidden flex flex-col h-full min-h-[400px]">
                 <div className="bg-[#0A192F] text-white p-3 text-center border-b border-slate-800">
                   <h3 className="font-bold tracking-wide">{day}</h3>
                 </div>

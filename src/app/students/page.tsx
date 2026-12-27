@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import TemporaryPasswordNotice, { type IssuedCredential } from '@/components/TemporaryPasswordNotice';
+import { PageHead } from '@/components/ui/primitives';
 import { 
   Search, Plus, Filter, MoreVertical, GraduationCap, Loader2, Trash2,
   Eye, Edit, BookOpen, Link as LinkIcon, KeyRound, Mail, MessageSquare, X, ArrowRight
@@ -267,20 +268,15 @@ export default function StudentsPage() {
 
   if (userRole === 'PARENT') {
     return (
-      <div className="space-y-6 pb-32">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">My Children</h1>
-            <p className="text-slate-500">View academic records and details for your linked wards.</p>
-          </div>
-        </div>
+      <div className="mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
+        <PageHead eyebrow="Admissions & People" title="My Children" sub="View academic records and details for your linked wards." />
 
         {loading ? (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 flex justify-center">
+          <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 flex justify-center">
             <Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" />
           </div>
         ) : students.length === 0 ? (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 text-center">
+          <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 text-center">
             <div className="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4">
               <GraduationCap className="w-8 h-8" />
             </div>
@@ -290,7 +286,7 @@ export default function StudentsPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {students.map((stu: any) => (
-              <div key={stu.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+              <div key={stu.id} className="rounded-card border border-slate-200/80 bg-white shadow-card overflow-hidden flex flex-col">
                 <div className="p-6 bg-slate-50 border-b border-slate-100 flex items-center gap-4">
                   <div className="w-14 h-14 rounded-full bg-blue-100 text-[#0033A0] flex items-center justify-center font-bold text-xl flex-shrink-0">
                     {stu.firstName[0]}{stu.lastName[0]}
@@ -327,23 +323,23 @@ export default function StudentsPage() {
   }
 
   return (
-    <div className="space-y-6 pb-32 relative">
+    <div className="relative mx-auto w-full max-w-7xl space-y-6 pb-24 animation-fade-in">
       <TemporaryPasswordNotice credential={credential} onClose={() => setCredential(null)} />
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Students Directory</h1>
-          <p className="text-slate-500">Manage student records and information.</p>
-        </div>
-        {isSuperAdmin && <Link href="/students/preserve-id" className="flex min-h-11 items-center gap-2 rounded-lg border border-blue-700 bg-white px-4 text-sm font-bold text-blue-800 hover:bg-blue-50">Add missing Student - keep ID</Link>}
-        {canAddStudent && (
-          <Link href="/students/new" className="flex items-center gap-2 bg-[#0033A0] text-white px-4 py-2 rounded-lg hover:bg-[#002277] transition-colors">
-            <Plus className="w-4 h-4" />
-            <span className="text-sm font-medium">Add New Student</span>
-          </Link>
+      <PageHead eyebrow="Admissions & People" title="Students Directory" sub="Manage student records and information."
+        right={(
+          <span className="flex flex-wrap items-center gap-2">
+            {isSuperAdmin && <Link href="/students/preserve-id" className="flex min-h-11 items-center gap-2 rounded-xl border border-brand-600 bg-white px-4 text-sm font-bold text-brand-700 hover:bg-brand-50">Add missing Student - keep ID</Link>}
+            {canAddStudent && (
+              <Link href="/students/new" className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700">
+                <Plus className="w-4 h-4" />
+                Add New Student
+              </Link>
+            )}
+          </span>
         )}
-      </div>
+      />
 
-      <div className="flex flex-col sm:flex-row gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row gap-4 rounded-card border border-slate-200/80 bg-white p-4 shadow-card">
         <div className="relative flex-1">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input 
@@ -371,11 +367,11 @@ export default function StudentsPage() {
       </div>
 
       {loading ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 flex justify-center">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 flex justify-center">
           <Loader2 className="w-8 h-8 animate-spin text-[#0033A0]" />
         </div>
       ) : filteredStudents.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-12 text-center">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card p-12 text-center">
           <div className="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4">
             <GraduationCap className="w-8 h-8" />
           </div>
@@ -385,7 +381,7 @@ export default function StudentsPage() {
           </p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-visible">
+        <div className="rounded-card border border-slate-200/80 bg-white shadow-card overflow-visible">
           <div className="overflow-visible">
             <table className="w-full text-left border-collapse">
               <thead>
