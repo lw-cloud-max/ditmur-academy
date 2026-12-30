@@ -79,33 +79,121 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { examType, subject, year, questionNumber, text, imageUrl, optionA, optionB, optionC, optionD, correctAnswer, explanation, topic, difficulty } = await req.json();
-
-    if (!examType || !subject || !questionNumber || !text || !optionA || !optionB || !optionC || !optionD || !correctAnswer) {
-      return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ success: false, error: 'Invalid question data', fields: { body: 'Question data is missing or invalid' } }, { status: 400 });
     }
+
+    // Field-specific validation. examType + subject come from the page's
+    // selectors; questionNumber is NOT sent by the Add Question form, so it
+    // is optional here and auto-assigned below (the old code required it,
+    // which made every manual save fail with "Missing required fields").
+    const fields: Record<string, string> = {};
+    const textOf = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
+    const examType = textOf(body.examType).toUpperCase();
+    if (!examType) fields.examType = 'Exam type is required';
+    else if (!['JAMB', 'WAEC', 'NECO', 'INTERNAL'].includes(examType)) fields.examType = 'Exam type must be JAMB, WAEC, NECO or INTERNAL';
+
+    const subject = textOf(body.subject);
+    if (!subject) fields.subject = 'Subject is required';
+
+    const requiredLabels: Array<[string, string]> = [
+      ['text', 'Question text'],
+      ['optionA', 'Option A'],
+      ['optionB', 'Option B'],
+      ['optionC', 'Option C'],
+      ['optionD', 'Option D']
+    ];
+    for (const [key, label] of requiredLabels) {
+      if (!textOf(body[key])) fields[key] = `${label} is required`;
+    }
+
+    const correctAnswer = textOf(body.correctAnswer).toUpperCase();
+    if (!correctAnswer) fields.correctAnswer = 'Correct answer is required';
+    else if (!/^[ABCD]$/.test(correctAnswer)) fields.correctAnswer = 'Correct answer must be A, B, C or D';
+
+    // Year is optional: blank / null / undefined all mean "no year".
+    let year: number | null = null;
+    const rawYear = body.year;
+    if (rawYear !== undefined && rawYear !== null && !(typeof rawYear === 'string' && rawYear.trim() === '')) {
+      const parsedYear = typeof rawYear === 'number' ? rawYear : typeof rawYear === 'string' ? Number(rawYear.trim()) : NaN;
+      if (!Number.isInteger(parsedYear) || parsedYear < 1900 || parsedYear > 2100) {
+        fields.year = 'Year must be a valid year (e.g. 2024) or left blank';
+      } else {
+        year = parsedYear;
+      }
+    }
+
+    let difficulty = textOf(body.difficulty).toUpperCase() || 'MEDIUM';
+    if (!['EASY', 'MEDIUM', 'HARD'].includes(difficulty)) {
+      fields.difficulty = 'Difficulty must be Easy, Medium or Hard';
+      difficulty = 'MEDIUM';
+    }
+
+    // questionNumber is optional (the form does not collect it). Clients that
+    // do send one must send a positive whole number; otherwise we assign the
+    // next number for this exam + subject below.
+    let questionNumber: number | null = null;
+    if (body.questionNumber !== undefined && body.questionNumber !== null && body.questionNumber !== '') {
+      const parsedNumber = typeof body.questionNumber === 'number' ? body.questionNumber : Number(String(body.questionNumber).trim());
+      if (!Number.isInteger(parsedNumber) || parsedNumber < 1) {
+        fields.questionNumber = 'Question number must be a positive whole number';
+      } else {
+        questionNumber = parsedNumber;
+      }
+    }
+
+    if (Object.keys(fields).length > 0) {
+      return NextResponse.json({
+        success: false,
+        error: `Please fix the following: ${Object.values(fields).join('; ')}`,
+        fields
+      }, { status: 400 });
+    }
+
+    if (questionNumber === null) {
+      const last = await prisma.examQuestionBank.findFirst({
+        where: { examType, subject },
+        orderBy: { questionNumber: 'desc' },
+        select: { questionNumber: true }
+      });
+      questionNumber = (last?.questionNumber ?? 0) + 1;
+    }
+
+    const optionalText = (value: unknown) => {
+      const trimmed = textOf(value);
+      return trimmed ? trimmed : null;
+    };
 
     const question = await prisma.examQuestionBank.create({
       data: {
         examType,
         subject,
-        year: year ? parseInt(year) : null,
-        questionNumber: parseInt(questionNumber),
-        text,
-        imageUrl,
-        optionA,
-        optionB,
-        optionC,
-        optionD,
-        correctAnswer: correctAnswer.toUpperCase(),
-        explanation,
-        topic,
-        difficulty: difficulty || 'MEDIUM'
+        year,
+        questionNumber,
+        text: textOf(body.text),
+        imageUrl: optionalText(body.imageUrl),
+        optionA: textOf(body.optionA),
+        optionB: textOf(body.optionB),
+        optionC: textOf(body.optionC),
+        optionD: textOf(body.optionD),
+        correctAnswer,
+        explanation: optionalText(body.explanation),
+        topic: optionalText(body.topic),
+        difficulty
       }
     });
 
     return NextResponse.json({ success: true, data: question }, { status: 201 });
   } catch (error) {
+    if ((error as { code?: string })?.code === 'P2002') {
+      return NextResponse.json({
+        success: false,
+        error: 'That question number is already used for this exam, subject and year. Leave the number blank and it will be assigned automatically.',
+        fields: { questionNumber: 'Question number already exists for this exam, subject and year' }
+      }, { status: 409 });
+    }
     console.error('Add question error:', error);
     return NextResponse.json({ success: false, error: 'Failed to add question' }, { status: 500 });
   }
@@ -125,26 +213,72 @@ export async function PUT(req: Request) {
       return NextResponse.json({ success: false, error: 'Questions array required' }, { status: 400 });
     }
 
-    // Get existing question count for auto-numbering
-    const existingCount = await prisma.examQuestionBank.count();
+    // Normalize each row the same way POST does, drop rows that are missing
+    // essentials (instead of failing the whole batch), and auto-number per
+    // exam + subject group so numbers stay sequential within their group.
+    const textOf = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const optionalText = (value: unknown) => {
+      const trimmed = textOf(value);
+      return trimmed ? trimmed : null;
+    };
+    const parseYear = (value: unknown): number | null => {
+      if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) return null;
+      const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.trim()) : NaN;
+      return Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2100 ? parsed : null;
+    };
+    const parseDifficulty = (value: unknown) => {
+      const upper = textOf(value).toUpperCase();
+      return ['EASY', 'MEDIUM', 'HARD'].includes(upper) ? upper : 'MEDIUM';
+    };
+
+    const prepared = (questions as any[])
+      .filter(q => q && typeof q === 'object')
+      .map(q => {
+        const examType = textOf(q.examType).toUpperCase();
+        const subject = textOf(q.subject);
+        const correctAnswer = textOf(q.correctAnswer).toUpperCase();
+        const suppliedNumber = q.questionNumber !== undefined && q.questionNumber !== null && q.questionNumber !== ''
+          ? Number(q.questionNumber)
+          : NaN;
+        return {
+          examType,
+          subject,
+          year: parseYear(q.year),
+          questionNumber: Number.isInteger(suppliedNumber) && suppliedNumber >= 1 ? suppliedNumber : null,
+          text: textOf(q.text),
+          imageUrl: optionalText(q.imageUrl),
+          optionA: textOf(q.optionA),
+          optionB: textOf(q.optionB),
+          optionC: textOf(q.optionC),
+          optionD: textOf(q.optionD),
+          correctAnswer,
+          explanation: optionalText(q.explanation),
+          topic: optionalText(q.topic),
+          difficulty: parseDifficulty(q.difficulty)
+        };
+      })
+      .filter(q => q.examType && q.subject && q.text && q.optionA && q.optionB && q.optionC && q.optionD && /^[ABCD]$/.test(q.correctAnswer));
+
+    // Next number per exam + subject matches how POST assigns numbers.
+    const nextByGroup = new Map<string, number>();
+    for (const q of prepared) {
+      if (q.questionNumber !== null) continue;
+      const key = `${q.examType}|${q.subject}`;
+      if (!nextByGroup.has(key)) {
+        const last = await prisma.examQuestionBank.findFirst({
+          where: { examType: q.examType, subject: q.subject },
+          orderBy: { questionNumber: 'desc' },
+          select: { questionNumber: true }
+        });
+        nextByGroup.set(key, last?.questionNumber ?? 0);
+      }
+      const next = (nextByGroup.get(key) ?? 0) + 1;
+      nextByGroup.set(key, next);
+      q.questionNumber = next;
+    }
 
     const result = await prisma.examQuestionBank.createMany({
-      data: questions.map((q: any, index: number) => ({
-        examType: q.examType,
-        subject: q.subject,
-        year: q.year ? parseInt(q.year) : null,
-        questionNumber: q.questionNumber ? parseInt(q.questionNumber) : existingCount + index + 1,
-        text: q.text,
-        imageUrl: q.imageUrl,
-        optionA: q.optionA,
-        optionB: q.optionB,
-        optionC: q.optionC,
-        optionD: q.optionD,
-        correctAnswer: (q.correctAnswer || 'A').toUpperCase(),
-        explanation: q.explanation || null,
-        topic: q.topic || null,
-        difficulty: q.difficulty || 'MEDIUM'
-      })),
+      data: prepared.filter((q): q is typeof q & { questionNumber: number } => q.questionNumber !== null),
       skipDuplicates: true
     });
 
@@ -170,7 +304,12 @@ export async function PATCH(req: Request) {
     }
 
     if (updateData.correctAnswer) {
-      updateData.correctAnswer = updateData.correctAnswer.toUpperCase();
+      updateData.correctAnswer = String(updateData.correctAnswer).trim().toUpperCase();
+    }
+    if (updateData.year === '') updateData.year = null;
+    else if (updateData.year !== undefined && updateData.year !== null) updateData.year = parseInt(updateData.year);
+    if (updateData.difficulty) {
+      updateData.difficulty = String(updateData.difficulty).trim().toUpperCase();
     }
 
     const question = await prisma.examQuestionBank.update({

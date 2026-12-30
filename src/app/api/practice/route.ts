@@ -266,6 +266,56 @@ const DEFAULT_QUESTIONS_DB: Record<string, Record<string, any[]>> = {
   }
 };
 
+// Practice pool = questions saved in the Question Bank (ExamQuestionBank)
+// for this exam + subject, plus the built-in defaults above. Bank questions
+// come first so a newly added question always shows up in practice, and a
+// bank question with the same text as a built-in default replaces it (so the
+// admin-curated version is the one students answer and get reviewed on).
+const normalizeQuestionText = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
+
+type PracticeQuestion = {
+  id: string;
+  questionNumber: number;
+  text: string;
+  optionA: string;
+  optionB: string;
+  optionC: string;
+  optionD: string;
+  correctAnswer: string;
+  explanation?: string;
+  topic?: string;
+  difficulty: string;
+};
+
+async function getPracticeQuestions(examType: string, subject: string): Promise<PracticeQuestion[]> {
+  const defaults: PracticeQuestion[] = DEFAULT_QUESTIONS_DB[examType]?.[subject] || [];
+  let bankQuestions: PracticeQuestion[] = [];
+  try {
+    const rows = await prisma.examQuestionBank.findMany({
+      where: { examType, subject, isActive: true },
+      orderBy: [{ questionNumber: 'asc' }, { createdAt: 'asc' }]
+    });
+    bankQuestions = rows.map(q => ({
+      id: q.id,
+      questionNumber: q.questionNumber,
+      text: q.text,
+      optionA: q.optionA,
+      optionB: q.optionB,
+      optionC: q.optionC,
+      optionD: q.optionD,
+      correctAnswer: q.correctAnswer,
+      explanation: q.explanation || undefined,
+      topic: q.topic || undefined,
+      difficulty: q.difficulty
+    }));
+  } catch (err) {
+    console.error('Failed to load question bank questions for practice:', err);
+  }
+  const bankTexts = new Set(bankQuestions.map(q => normalizeQuestionText(q.text)));
+  const uniqueDefaults = defaults.filter(q => !bankTexts.has(normalizeQuestionText(q.text)));
+  return [...bankQuestions, ...uniqueDefaults];
+}
+
 // POST: Start a new practice session
 export async function POST(req: Request) {
   try {
@@ -282,8 +332,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Exam type and subject required' }, { status: 400 });
     }
 
-    // Get questions from default database
-    const examQuestions = DEFAULT_QUESTIONS_DB[examType]?.[subject] || [];
+    // Get questions: question-bank rows first, then built-in defaults
+    const examQuestions = await getPracticeQuestions(examType, subject);
     
     console.log('Available questions:', examQuestions.length);
     
@@ -377,8 +427,8 @@ export async function PUT(req: Request) {
       return NextResponse.json({ success: false, error: 'Session already completed' }, { status: 400 });
     }
 
-    // Get questions from default database to check answers
-    const examQuestions = DEFAULT_QUESTIONS_DB[practiceSession.examType]?.[practiceSession.subject] || [];
+    // Grade against the same merged pool used to start the session
+    const examQuestions = await getPracticeQuestions(practiceSession.examType, practiceSession.subject);
     const questionMap = new Map(examQuestions.map(q => [q.id, q]));
 
     // Calculate score and save answers
