@@ -16,6 +16,7 @@ export default function QuestionBankPage() {
 
   const [isAdding, setIsAdding] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveErrors, setSaveErrors] = useState<string[]>([]);
   const [newQ, setNewQ] = useState({ 
     text: '', optionA: '', optionB: '', optionC: '', optionD: '', 
     correctAnswer: 'A', explanation: '', topic: '', difficulty: 'MEDIUM', year: ''
@@ -73,28 +74,60 @@ export default function QuestionBankPage() {
 
   const handleSaveQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Field-specific validation first, so a missing field names itself
+    // instead of failing later with a generic server message. The API
+    // enforces the same rules (and assigns the question number itself —
+    // the form does not collect one).
+    const errors: string[] = [];
+    if (!selectedExamType) errors.push('Exam type is required — select it above');
+    if (!selectedSubject) errors.push('Subject is required — select it above');
+    if (!newQ.text.trim()) errors.push('Question text is required');
+    if (!newQ.optionA.trim()) errors.push('Option A is required');
+    if (!newQ.optionB.trim()) errors.push('Option B is required');
+    if (!newQ.optionC.trim()) errors.push('Option C is required');
+    if (!newQ.optionD.trim()) errors.push('Option D is required');
+    if (!/^[ABCD]$/i.test(newQ.correctAnswer.trim())) errors.push('Correct answer must be A, B, C or D');
+    if (newQ.year.trim() && !/^\d{4}$/.test(newQ.year.trim())) errors.push('Year must be a four-digit year or left blank');
+    if (errors.length > 0) {
+      setSaveErrors(errors);
+      return;
+    }
+    setSaveErrors([]);
     setSaving(true);
     try {
-      const res = await fetch('/api/question-bank', { 
-        method: 'POST', 
-        headers: { 'Content-Type': 'application/json' }, 
-        body: JSON.stringify({ 
-          ...newQ, 
-          examType: selectedExamType, 
+      const res = await fetch('/api/question-bank', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: newQ.text.trim(),
+          optionA: newQ.optionA.trim(),
+          optionB: newQ.optionB.trim(),
+          optionC: newQ.optionC.trim(),
+          optionD: newQ.optionD.trim(),
+          correctAnswer: newQ.correctAnswer.trim().toUpperCase(),
+          explanation: newQ.explanation.trim(),
+          topic: newQ.topic.trim(),
+          difficulty: newQ.difficulty,
+          examType: selectedExamType,
           subject: selectedSubject,
-          year: newQ.year ? parseInt(newQ.year) : null
-        }) 
+          year: newQ.year.trim() ? parseInt(newQ.year.trim()) : null
+        })
       });
       const data = await res.json();
       if (data.success) {
         setNewQ({ text: '', optionA: '', optionB: '', optionC: '', optionD: '', correctAnswer: 'A', explanation: '', topic: '', difficulty: 'MEDIUM', year: '' });
+        setSaveErrors([]);
         setIsAdding(false);
         fetchQuestions();
       } else {
-        alert(data.error);
+        const apiFields = data.fields && typeof data.fields === 'object'
+          ? Object.values(data.fields).filter(Boolean).map(String)
+          : [];
+        setSaveErrors(apiFields.length > 0 ? apiFields : [data.error || 'Failed to save question. Please try again.']);
       }
     } catch (err) {
       console.error('Error saving question:', err);
+      setSaveErrors(['Could not save the question — check your connection and try again.']);
     } finally {
       setSaving(false);
     }
@@ -409,7 +442,7 @@ export default function QuestionBankPage() {
           {isAdding && (
             <div className="bg-blue-50/50 rounded-xl border border-blue-200 p-6 relative">
               <h3 className="font-bold text-[#0033A0] mb-4">New Question</h3>
-              <form onSubmit={handleSaveQuestion} className="space-y-4">
+              <form onSubmit={handleSaveQuestion} noValidate className="space-y-4">
                 <div>
                   <textarea 
                     required 
@@ -481,8 +514,16 @@ export default function QuestionBankPage() {
                     placeholder="Step-by-step solution..." 
                   />
                 </div>
+                {saveErrors.length > 0 && (
+                  <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                    <p className="font-bold mb-1">Please fix the following:</p>
+                    <ul className="list-disc pl-5 space-y-0.5">
+                      {saveErrors.map(err => <li key={err}>{err}</li>)}
+                    </ul>
+                  </div>
+                )}
                 <div className="flex justify-end gap-3 pt-4">
-                  <button type="button" onClick={() => setIsAdding(false)} className="px-5 py-2 text-slate-600 bg-slate-100 rounded-lg text-sm font-bold">
+                  <button type="button" onClick={() => { setIsAdding(false); setSaveErrors([]); }} className="px-5 py-2 text-slate-600 bg-slate-100 rounded-lg text-sm font-bold">
                     Cancel
                   </button>
                   <button type="submit" disabled={saving} className="px-5 py-2 bg-[#0033A0] text-white rounded-lg text-sm font-bold flex items-center gap-2">
